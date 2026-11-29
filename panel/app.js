@@ -2553,6 +2553,7 @@ const TITULOS={
   finanzas:['Finanzas','P&L, costos, devoluciones y rentabilidad por producto · Chile · en COP'],
   dropi:['Dropi · Guías','Estado de cada guía actualizado con Dropi · seguimiento'],
   radar:['Radar de productos','Lo que se está vendiendo en Dropi, medido por el inventario que se mueve'],
+  fases:['Cierre por fases','Cada noche a las 21:00 se mide anuncio y página de cada campaña · tú respondes Sí o No · nada se cambia solo'],
   calc:['Calculadora de combos','Costo y precio de venta por combo (1/2/3) en CLP · flete repartido'],
   aprobar:['Aprobación de ventas','Página + WhatsApp · solo lo que apruebes se monta en Dropi'],
   pedidos:['Pedidos de páginas','Shilajit y DRAINPRO · confirmación y estado Dropi'],
@@ -3193,6 +3194,7 @@ function mostrarVista(v){
   if(v==='finanzas'||v==='dropi'){ if(!window._finCargado){ cargarFinanzas(); } else { renderFinanzas(); _renderFinTabla(window._finPedidos); } }
   if(v==='calc') cargarCalc();
   if(v==='radar') cargarRadar();
+  if(v==='fases') cargarFases();
   if(v==='crm') cargarCrm();
   if(typeof cerrarDrawer==='function') cerrarDrawer();
   if(typeof volverLista==='function') volverLista();   // vuelve a la lista al cambiar de vista
@@ -3200,6 +3202,49 @@ function mostrarVista(v){
 }
 window.addEventListener('resize', ajustarStickyTop);
 setTimeout(ajustarStickyTop, 300);
+/* ===== 29-11 CIERRE POR FASES (James "dale"): el aviso de las 21:00 llega al celular y aquí se responde Sí o No. Lee /fases-pendientes y escribe /fases-responder. Solo lee Meta: nada cambia campañas. ===== */
+var _fasDatos=null;
+function _fasEsc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+function _fasN(n){ n=Number(n); return isFinite(n)&&n!==0?Math.round(n).toLocaleString('es-CO'):'—'; }
+function _fasCuando(t){ if(!t) return ''; var d=new Date(t); return isNaN(d)?String(t):d.toLocaleString('es-CO',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }
+function fasesBadge(n){ var b=document.getElementById('badgeFases'); if(!b) return; b.textContent=n; b.style.display=n>0?'inline-block':'none'; }
+async function cargarFases(){
+  var cont=document.getElementById('fasPendientes'); if(!cont) return;
+  try{
+    var r=await fetch(BASE+'/fases-pendientes',{cache:'no-store'}); var j=await r.json(); if(Array.isArray(j)) j=j[0]||{}; _fasDatos=j;
+    var pend=j.pendientes||[], filas=j.filas||[], ult=j.ultimas||[], c=j.corrida||null;
+    fasesBadge(pend.length);
+    cont.innerHTML=pend.length?pend.map(function(p){
+      return '<div class="fas-q" id="fasq'+p.id+'"><b>'+_fasEsc(p.nombre)+'</b><p>'+_fasEsc(p.pregunta)+'</p><small>'+_fasEsc(p.dato||'')+' · preguntado '+_fasCuando(p.creado)+'</small><div style="margin-top:10px">'+
+        '<button type="button" class="fas-btn fas-si" onclick="fasesResponder('+p.id+',\'si\')">Sí, hazlo</button><button type="button" class="fas-btn fas-no" onclick="fasesResponder('+p.id+',\'no\')">No, déjalo así</button></div></div>';
+    }).join(''):'<div class="vacio" style="padding:14px 16px">No hay preguntas pendientes.</div>';
+    var rc=document.getElementById('fasResumen'), rq=document.getElementById('fasCorridaCuando');
+    if(rc) rc.textContent=c?(c.titulo+'\n'+c.cuerpo):'Todavía no ha corrido ningún cierre (el primero sale hoy a las 21:00, hora de Bogotá).';
+    if(rq) rq.textContent=c?('corrió '+_fasCuando(c.corrido)+' · aviso al celular: '+(c.enviados||'sin dato')):'';
+    var tb=document.getElementById('fasTabla');
+    if(tb) tb.innerHTML=filas.length?filas.map(function(f){
+      var sem=function(x){ return '<span class="fas-sem fas-'+_fasEsc(x||'POCO')+'">'+_fasEsc(x||'—')+'</span>'; };
+      return '<tr><td>'+_fasEsc(String(f.dia||'').slice(5,10))+'</td><td>'+_fasEsc(f.pais)+'</td><td title="'+_fasEsc(f.campaign_name)+'">'+_fasEsc(String(f.campaign_name||'').slice(0,34))+'</td><td title="'+_fasEsc(f.adset_name)+'">'+_fasEsc(String(f.adset_name||'').slice(0,30))+(f.estado==='PAUSED'?' <small style="color:#991b1b">(pausado)</small>':'')+'</td>'+
+        '<td>'+_fasN(f.gasto)+'</td><td>'+_fasN(f.clics)+'</td><td>'+_fasN(f.cpc)+'</td><td>'+_fasN(f.ini_pago)+(f.cx_pago?' <small>('+_fasN(f.cx_pago)+')</small>':'')+'</td><td>'+(Number(f.ventas_panel)?Number(f.ventas_panel).toLocaleString('es-CO',{maximumFractionDigits:1}):'—')+'</td><td><b>'+_fasN(f.cx_venta)+'</b></td><td>'+sem(f.f1)+'</td><td>'+sem(f.f2)+'</td><td style="font-size:12px">'+_fasEsc(f.toca)+'</td></tr>';
+    }).join(''):'<tr><td colspan="13" class="vacio">Sin mediciones todavía.</td></tr>';
+    var tu=document.getElementById('fasUltimas');
+    if(tu) tu.innerHTML=ult.length?ult.map(function(u){ return '<tr><td>'+_fasCuando(u.respondido)+'</td><td>'+_fasEsc(u.nombre)+'</td><td style="font-size:12.5px">'+_fasEsc(u.pregunta)+'</td><td><b style="color:'+(u.estado==='si'?'#15803d':'#991b1b')+'">'+(u.estado==='si'?'Sí':'No')+'</b></td></tr>'; }).join(''):'<tr><td colspan="4" class="vacio">—</td></tr>';
+  }catch(e){ cont.innerHTML='<div class="vacio" style="padding:14px 16px;color:#991b1b">Sin dato: no se pudo leer el cierre ('+_fasEsc(e&&e.message||e)+').</div>'; }
+}
+async function fasesResponder(id,resp){
+  var caja=document.getElementById('fasq'+id); if(caja) caja.style.opacity='.5';
+  try{
+    var r=await fetch(BASE+'/fases-responder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id,respuesta:resp,nota:''})});
+    var j=await r.json(); if(Array.isArray(j)) j=j[0]; if(!j||!j.id) throw new Error('la pregunta ya estaba respondida o no existe');
+    toast(resp==='si'?'Anotado: SÍ. Lo preparo y te lo muestro antes de montar nada.':'Anotado: NO. Se queda como está.');
+    cargarFases();
+  }catch(e){ if(caja) caja.style.opacity='1'; toast('No se pudo guardar la respuesta: '+String(e&&e.message||e).slice(0,80)); }
+}
+/* badge al abrir el panel + ?vista=fases desde el aviso del celular */
+document.addEventListener('DOMContentLoaded',function(){
+  fetch(BASE+'/fases-pendientes',{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){ if(Array.isArray(j)) j=j[0]||{}; fasesBadge((j.pendientes||[]).length); }).catch(function(){});
+  try{ var v=new URLSearchParams(location.search).get('vista'); if(v==='fases') setTimeout(function(){ mostrarVista('fases'); },400); }catch(e){}
+});
 document.querySelectorAll('.nav-i[data-view]').forEach(n=>n.addEventListener('click',()=>{
   if(n.dataset.bot){ irConvBot(n.dataset.bot); if(n.dataset.tab==='ventas') setTabConv('ventas'); return; }
   document.querySelectorAll('.nav-i[data-bot]').forEach(x=>x.classList.remove('subact'));
@@ -5080,7 +5125,7 @@ function irAprobarVerde(ev,p){ if(ev){ ev.stopPropagation(); ev.preventDefault()
 /* James 28-09 (2ª vuelta): "todo esto tiene que aparecer también en Colombia y en España y
    Portugal". Todas las secciones están en los tres países; cada una muestra SOLO lo de su
    país, y si un país todavía no tiene datos lo dice, nunca muestra los de Chile. */
-var MENU_PAIS={ radar:'todos,CL,ES,PT,CO,RO,MX,PL,GT', historico:'todos,CL,ES,PT,CO', config:'todos,CL,ES,PT,CO,RO,MX,PL,GT', resumen:'todos,CL,ES,PT,CO,RO,MX,PL,GT' };   /* 09-11: + Perú */   /* 28-10: México como Rumanía */
+var MENU_PAIS={ radar:'todos,CL,ES,PT,CO,RO,MX,PL,GT', fases:'todos,CL,ES,PT,CO,RO,MX,PL,GT', historico:'todos,CL,ES,PT,CO', config:'todos,CL,ES,PT,CO,RO,MX,PL,GT', resumen:'todos,CL,ES,PT,CO,RO,MX,PL,GT' };   /* 09-11: + Perú */   /* 28-10: México como Rumanía */
 function paisesDe(n){
   if(n.dataset.bot==='James') return 'CO';
   if(n.dataset.bot==='Carmen') return n.dataset.pt?'PT':'ES';   /* 20-10: "Carmen · España" en España, "Carmen · Portugal" en Portugal */

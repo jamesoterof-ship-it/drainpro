@@ -649,6 +649,12 @@ body:not([data-pais="CL"]) :is(#badgeCancelar,#badgeNovedades,#badgeListanegra,#
         <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6.5-4.5"/></svg>
         Radar de productos
       </div>
+      <!-- 29-11 James "dale": el cierre nocturno por fases llega al celular y aquí se responde Sí o No -->
+      <div class="nav-i" data-view="fases">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        Cierre por fases
+        <span id="badgeFases" style="display:none;margin-left:auto;background:#e1283c;color:#fff;border-radius:999px;font-size:11px;font-weight:800;padding:1px 8px"></span>
+      </div>
     </nav>
 
     <div class="grouplabel">
@@ -1239,6 +1245,48 @@ body:not([data-pais="CL"]) :is(#badgeCancelar,#badgeNovedades,#badgeListanegra,#
       </div>
     </div>
 
+    <!-- ====== CIERRE POR FASES (29-11): lo que midió el cierre de las 21:00 y las preguntas que esperan Sí o No ====== -->
+    <div class="content view" id="view-fases">
+      <style>
+        .fas-q{border:1px solid var(--border);border-left:4px solid #d97706;border-radius:10px;padding:12px 14px;margin:0 16px 10px;background:var(--surface)}
+        .fas-q b{display:block;font-size:14px;margin-bottom:4px}
+        .fas-q p{margin:0 0 8px;font-size:13.5px;color:var(--ink-2)}
+        .fas-q small{color:var(--ink-3)}
+        .fas-btn{font-size:13px;padding:8px 18px;border-radius:9px;border:1px solid var(--border);cursor:pointer;font-weight:800;margin-right:8px}
+        .fas-si{background:#15803d;border-color:#15803d;color:#fff}
+        .fas-no{background:var(--surface-2);color:var(--ink-2)}
+        .fas-resumen{white-space:pre-wrap;font-size:13.5px;line-height:1.5;padding:4px 16px 12px;color:var(--ink-2)}
+        .fas-sem{display:inline-block;min-width:38px;text-align:center;border-radius:6px;font-size:11px;font-weight:800;padding:2px 6px}
+        .fas-OK{background:#dcfce7;color:#166534}.fas-AMAR{background:#fef3c7;color:#92400e}.fas-ROJA{background:#fee2e2;color:#991b1b}.fas-POCO{background:var(--surface-2);color:var(--ink-3)}
+      </style>
+      <div class="panel" style="margin-bottom:16px">
+        <div class="tbl-head">
+          <h2>&#9989; Preguntas que esperan tu S&iacute; o No</h2>
+          <span style="font-size:12px;color:#8a93a0">Las hace el cierre de las 21:00 (hora de Bogot&aacute;) siguiendo el orden del video: anuncio &rarr; p&aacute;gina &rarr; precio &rarr; &aacute;ngulo B. Nada se cambia solo.</span>
+          <button type="button" onclick="cargarFases()" style="margin-left:auto;font-size:12.5px;padding:8px 14px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);color:var(--ink-2);cursor:pointer;font-weight:700">&#128260; Actualizar</button>
+        </div>
+        <div id="fasPendientes" style="padding-top:6px"><div class="vacio" style="padding:14px 16px">Cargando&hellip;</div></div>
+      </div>
+      <div class="panel" style="margin-bottom:16px">
+        <div class="tbl-head"><h2>&#127769; &Uacute;ltimo cierre</h2><span id="fasCorridaCuando" style="font-size:12px;color:#8a93a0"></span></div>
+        <div id="fasResumen" class="fas-resumen"></div>
+      </div>
+      <div class="panel" style="margin-bottom:16px">
+        <div class="tbl-head"><h2>&#128202; Conjuntos medidos</h2><span style="font-size:12px;color:#8a93a0">Fase 1 = anuncio (clic) &middot; Fase 2 = p&aacute;gina (inicio de pago) &middot; ventas del panel repartidas por compras p&iacute;xel &middot; gasto en COP tal como lo cobra Meta</span></div>
+        <div style="overflow-x:auto;padding:6px 4px">
+          <table style="min-width:980px"><thead><tr><th>D&iacute;a</th><th>Pa&iacute;s</th><th>Campa&ntilde;a</th><th>Conjunto</th><th>Gasto</th><th>Clics</th><th>CPC</th><th>Inicios pago</th><th>Ventas panel</th><th>Por venta</th><th>Fase 1</th><th>Fase 2</th><th>Qu&eacute; toca</th></tr></thead>
+          <tbody id="fasTabla"><tr><td colspan="13" class="vacio">Cargando&hellip;</td></tr></tbody></table>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="tbl-head"><h2>&#128203; Lo que ya respondiste</h2></div>
+        <div style="overflow-x:auto;padding:6px 4px">
+          <table style="min-width:720px"><thead><tr><th>Cu&aacute;ndo</th><th>Campa&ntilde;a</th><th>Pregunta</th><th>Respuesta</th></tr></thead>
+          <tbody id="fasUltimas"><tr><td colspan="4" class="vacio">&mdash;</td></tr></tbody></table>
+        </div>
+      </div>
+    </div>
+
     <div class="content view" id="view-calc">
       <div class="panel" style="margin-bottom:16px">
         <div class="tbl-head"><h2>Calculadora de combos</h2><span style="font-size:12px;color:#8a93a0">en CLP · flete, Meta y devolución son el PROMEDIO fijo de tu histórico (editables) · al elegir producto solo cambia el costo · flete+Meta se cargan con la devolución</span></div>
@@ -1647,7 +1695,7 @@ body:not([data-pais="CL"]) :is(#badgeCancelar,#badgeNovedades,#badgeListanegra,#
      apagado. Para devolverlo: recuperar este bloque del commit anterior y activar el flujo. -->
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
-<script src="app.js?v=381"></script>
+<script src="app.js?v=382"></script>
 <script src="ganancia.js?v=135"></script>
 </body>
 </html>
