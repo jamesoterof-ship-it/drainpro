@@ -4982,8 +4982,12 @@ function cargarTasas(){
      dólar observado del Banco Central de Chile × BCE (euro, peso mexicano, esloti, leu). open.er-api se actualizaba una vez al día y el 27-11
      quedó 2 % arriba cuando el peso se fortaleció. Si /tasas-hoy no responde o trae otro día, se cae a open.er-api como antes. */
   var hoyUTC=new Date().toISOString().slice(0,10);
+  /* 29-11 (James "ok"): la fila oficial se guarda con el día UTC y se renueva cada 2 h. Entre las 19:00 y las 20:00 de Colombia ya es
+     "mañana" en UTC y la fila de ese día todavía no existe: antes se rechazaba y el panel se iba al respaldo (open.er-api, otra tasa)
+     justo a la hora en que James mira. Ahora vale la fila de hoy O la de ayer (UTC); más vieja que eso sí se rechaza. */
+  var ayerUTC=new Date(Date.now()-864e5).toISOString().slice(0,10);
   fetch(BASE+'/tasas-hoy',{cache:'no-store'}).then(function(r){ return r.json(); }).then(function(j){
-    if(!j||!j.ok||j.dia!==hoyUTC||!(j.clp>0)||!(j.eur>0)) throw 0;
+    if(!j||!j.ok||(j.dia!==hoyUTC&&j.dia!==ayerUTC)||!(j.clp>0)||!(j.eur>0)) throw 0;
     TASAS={dia:new Date().toDateString(),clp:j.clp,eur:j.eur,ron:j.ron>0?j.ron:null,mxn:j.mxn>0?j.mxn:null,pln:j.pln>0?j.pln:null,gtq:j.gtq>0?j.gtq:null,fecha:j.actualizado||'',fuente:j.fuente||'oficial',_t:Date.now()};
     try{ localStorage.setItem('jaye_tasas',JSON.stringify(TASAS)); }catch(e){}
     renderPaisTab();
@@ -5412,6 +5416,10 @@ window.diasGananciaPais=function(P,cb){
     });
     /* 20-10: la caja separa la pauta: las campañas con PORTUGAL en el nombre van en pauta_pt (día de Lisboa) */
     ((P==='PT'?CAJA_ES.pauta_pt:CAJA_ES.pauta)||[]).forEach(function(p){ dia(p.dia).meta+=Number(p.cop)||0; });
+    /* 29-11 (James "ok"): si Meta no respondió al armar la caja (la caja lo trae en error / aviso_cuenta_*), el gasto de ese país queda
+       incompleto. Antes el panel no decía nada y el total salía con menos Meta. Ahora esos días se marcan "sin leer" (rojo), como en Chile. */
+    var _falloMeta=P==='PT'?(CAJA_ES.aviso_cuenta_pt||CAJA_ES.error):(CAJA_ES.aviso_cuenta_es||CAJA_ES.aviso_cuenta_ro||CAJA_ES.error);
+    if(_falloMeta){ dia(_ymdZona(Date.now(),P==='PT'?ZONA_PT:ZONA_ES)); Object.keys(por).forEach(function(k){ por[k].meta_sin_dato=true; }); }
     /* 02-11 (James): bots como en Chile: 33 COP por mensaje recibido (Carmen = +34, Inês = +351; la caja los trae en msgs) */
     (CAJA_ES.msgs||[]).filter(function(m){ return m.pais===P; }).forEach(function(m){ dia(m.dia).camila+=Math.round((Number(m.n)||0)*(C.bot_cop_msg||33)); });
     cb(Object.keys(por).map(function(k){ var x=por[k]; x.entra=Math.round(x.entra); x.devol=Math.round(x.devol); x.queda=x.entra-x.devol-x.meta-x.camila; return x; })
@@ -6371,6 +6379,17 @@ function pintarCierre(C){
   var mesDe=function(keys){ var m={queda:0}; keys.forEach(function(k){ var s=sumaCaja(C[k],_diasMes); m.queda+=s.queda; }); return m; };
   /* 27-11 (James): Colombia contaba en "ganancia hoy" pero NO en "ganancia del mes": faltaba 'CO' en esta lista */
   var MES_LA=mesDe(['CL','CO','MX','GT']), MES_EU=mesDe(['ES','PT','RO','PL']), MES={queda:MES_LA.queda+MES_EU.queda};
+  /* 29-11 (James: "¿por qué marcaba 29 millones y subió a 31?" y no había con qué comparar): cada vez que el panel calcula la cifra
+     del mes se guarda, por país, tal como se vio (fin_resumen_historial, vía /resumen-historial). Una vez cada 10 min por aparato. */
+  try{
+    var _hT=Number(localStorage.getItem('jaye_hist_t')||0);
+    if(Date.now()-_hT>10*60*1000){
+      var _filas=['CL','CO','MX','GT','ES','PT','RO','PL'].map(function(k){ var sm=sumaCaja(C[k],_diasMes); return sm.hay?{pais:k,dias:(C[k]||[]).filter(function(x){return _diasMes.indexOf(String(x.dia).slice(0,10))>=0;}).length,entregas:sm.entregas,entra:Math.round(sm.entra),devoluciones:sm.devoluciones,devol:Math.round(sm.devol),meta:Math.round(sm.meta),bots:Math.round(sm.camila),queda:Math.round(sm.queda),sin_meta:!!sm.sinMeta}:null; }).filter(Boolean);
+      if(_filas.length){ localStorage.setItem('jaye_hist_t',String(Date.now()));
+        fetch(BASE+'/resumen-historial',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({aparato:(navigator.userAgent||'').slice(0,60),mes:_hoyCO.slice(0,7),tasa_eur:TASAS&&TASAS.eur||null,tasa_clp:TASAS&&TASAS.clp||null,tasa_fuente:TASAS&&TASAS.fuente||null,total:MES.queda,paises:_filas})}).catch(function(){});
+      }
+    }
+  }catch(e){}
   var _nomMes=new Date().toLocaleDateString('es-CO',{timeZone:ZONA_CO,month:'long'});
   /* 17-11: en "Gasto Meta" un país cuya caja no pudo leer Meta sale en rojo "⚠ sin leer" en vez de desaparecer de la lista */
   var det=function(campo,fmt,reg){ return P.filter(function(p){return (!reg||p.reg===reg)&&(p.caja[campo]||(campo==='meta'&&p.caja.sinMeta));}).map(function(p){ if(campo==='meta'&&p.caja.sinMeta) return '<span style="color:var(--red)">'+p.nom+' ⚠ sin leer</span>'; return p.nom+' '+(fmt?fmt(p.caja[campo]):p.caja[campo]); }).join(' · ')||'—'; };
