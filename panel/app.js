@@ -5316,10 +5316,11 @@ function diasGananciaRO(cb){
     cb(Object.keys(por).map(function(k){ var x=por[k]; x.entra=Math.round(x.entra); x.devol=Math.round(x.devol); x.queda=x.entra-x.devol-x.meta-x.camila; return x; })
       .sort(function(a,b){ return a.dia<b.dia?1:-1; }));
   };
-  if(CAJA_RO) armar();
+  /* 01-12 (James, "arregla eso ya"): se pedía UNA vez al abrir y nunca más; el computador abierto desde la mañana mostraba el país congelado. Ahora se vuelve a pedir si la copia tiene más de 2 min, como España. */
+  if(CAJA_RO && Date.now()-(CAJA_RO._pedido||0)<120000) armar();
   else fetch(BASE+'/caja-rumania',{cache:'no-store'}).then(function(r){ if(!r.ok) throw 0; return r.json(); })
-    .then(function(j){ if(!j||typeof j!=='object') throw 0; CAJA_RO=j; window.CAJA_RO_ERROR=false; armar(); })
-    .catch(function(){ window.CAJA_RO_ERROR=true; cb([]); });
+    .then(function(j){ if(!j||typeof j!=='object') throw 0; CAJA_RO=j; CAJA_RO._pedido=Date.now(); window.CAJA_RO_ERROR=false; armar(); })
+    .catch(function(){ window.CAJA_RO_ERROR=true; if(CAJA_RO) armar(); else cb([]); });
 }
 /* 03-11 (James: "igualito a Chile"): MÉXICO lee SU caja como Chile (/caja-mexico = copia de /caja-jaye).
    n8n: Sync Pedidos Dropi México AwL2a72pjp4rJaFe → Caja diaria México 4CVSKwg5SJQaZ5fY (fin_caja_diaria_mx) → webhook lhd6S7ZhFoCpneVv.
@@ -5356,11 +5357,12 @@ function diasGananciaPL(cb){
     cb(Object.keys(por).map(function(k){ var x=por[k]; x.entra=Math.round(x.entra); x.devol=Math.round(x.devol); x.queda=x.entra-x.devol-x.meta; return x; })
       .sort(function(a,b){ return a.dia<b.dia?1:-1; }));
   };
-  if(CAJA_PL) armar();
-  else if(window.CAJA_PL_ERROR&&Date.now()-_cajaPLfallo<300000) cb([]);
+  /* 01-12 (James, "arregla eso ya"): la caja se pedía UNA vez al abrir y nunca más: el computador abierto desde la mañana mostró Polonia con 0 entregas toda la tarde (celular 2.021.186 vs computador 1.759.000). Ahora se vuelve a pedir si la copia tiene más de 2 min, como España. */
+  if(CAJA_PL && Date.now()-(CAJA_PL._pedido||0)<120000) armar();
+  else if(window.CAJA_PL_ERROR&&Date.now()-_cajaPLfallo<300000){ if(CAJA_PL) armar(); else cb([]); }
   else fetch(BASE+'/caja-polonia',{cache:'no-store'}).then(function(r){ if(!r.ok) throw 0; return r.json(); })
-    .then(function(j){ if(!j||typeof j!=='object') throw 0; CAJA_PL=j; window.CAJA_PL_ERROR=false; armar(); })
-    .catch(function(){ window.CAJA_PL_ERROR=true; _cajaPLfallo=Date.now(); cb([]); });
+    .then(function(j){ if(!j||typeof j!=='object') throw 0; CAJA_PL=j; CAJA_PL._pedido=Date.now(); window.CAJA_PL_ERROR=false; armar(); })
+    .catch(function(){ window.CAJA_PL_ERROR=true; _cajaPLfallo=Date.now(); if(CAJA_PL) armar(); else cb([]); });
 }
 /* 11-11: GUATEMALA (antes Perú) lee SU caja en /caja-guatemala (n8n, solo lee). Forma de Perú (/caja-peru: los días ya hechos con entregas, entra, devoluciones,
    devol, meta, camila, queda en COP). PENDIENTE: ese webhook todavía NO existe en n8n. Si falla, Perú va en 0 con
