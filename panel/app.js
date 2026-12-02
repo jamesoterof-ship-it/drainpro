@@ -5306,7 +5306,7 @@ function diasGananciaRO(cb){
       if(/entreg/i.test(v.dropi||'')){ var x=dia(k), cant=Number(v.cant)||1;
         x.entregas++; var cu=(C.producto_ron_por&&C.producto_ron_por[v.prod])||C.producto_ron||0;
         /* 27-11 (auditoría): si la billetera de Dropi PRO ya movió el pedido, se usa lo real (bill_neto); la fórmula fija solo si aún no pagó */
-        var realRO=(Number(v.bill_reemb)>0)?Number(v.bill_neto):(v.pago==='pre'&&v.bill_neto!=null)?(Number(v.precio)||0)+Number(v.bill_neto):null;
+        var realRO=(Number(v.bill_reemb)>0)?Number(v.bill_neto):(v.pago==='pre'&&v.bill_neto!=null)?((v.pp_neto!=null?Number(v.pp_neto):(Number(v.precio)||0))+Number(v.bill_neto)):null;   /* 01-12 (James): prepagado = cobro REAL de PayPal (neto) + billetera */
         x.entra+=(realRO!=null?realRO:((Number(v.precio)||0)-cant*cu-(C.envio_ron||0)))*tasaDia(k,'ron',t); }   /* 27-11: tasa del día de la entrega */
       else if(/devol|rechaz|rehus/i.test(v.dropi||'')){ var y=dia(k); y.devoluciones++; y.devol+=(v.bill_neto!=null?Math.max(0,-Number(v.bill_neto)):(C.devolucion_ron||0))*tasaDia(k,'ron',t); }   /* 02-11: Dropi PRO dice "Rehusado" · 27-11: lo que cobró de verdad */
     });
@@ -5349,7 +5349,7 @@ function diasGananciaPL(cb){
       if(/entreg/i.test(v.dropi||'')){ var x=dia(k), cant=Number(v.cant)||1;
         x.entregas++; var cu=(C.producto_pln_por&&C.producto_pln_por[v.prod])||C.producto_pln||0;
         /* 27-11 (auditoría): si la billetera de Dropi PRO ya movió el pedido, se usa lo real (bill_neto); la fórmula fija solo si aún no pagó */
-        var realPL=(Number(v.bill_reemb)>0)?Number(v.bill_neto):(v.pago==='pre'&&v.bill_neto!=null)?(Number(v.precio)||0)+Number(v.bill_neto):null;
+        var realPL=(Number(v.bill_reemb)>0)?Number(v.bill_neto):(v.pago==='pre'&&v.bill_neto!=null)?((v.pp_neto!=null?Number(v.pp_neto):(Number(v.precio)||0))+Number(v.bill_neto)):null;   /* 01-12 (James): prepagado = cobro REAL de PayPal (neto) + billetera */
         x.entra+=(realPL!=null?realPL:((Number(v.precio)||0)-cant*cu-(C.envio_pln||0)))*tasaDia(k,'pln',t); }   /* 27-11: tasa del día de la entrega */
       else if(/devol|rechaz|rehus/i.test(v.dropi||'')){ var y=dia(k); y.devoluciones++; y.devol+=(v.bill_neto!=null?Math.max(0,-Number(v.bill_neto)):(C.devolucion_pln||0))*tasaDia(k,'pln',t); }   /* 27-11: "Rehusado" también cuenta; lo que cobró de verdad */
     });
@@ -5410,7 +5410,7 @@ window.diasGananciaPais=function(P,cb){
         /* 27-11 (auditoría, James: "estamos hablando de dinero"): si la billetera de Dropi PRO ya movió este pedido (bill_neto = suma de
            reembolso − producto − logística; en pago anticipado el precio nos llegó por el link y la billetera solo cobra), se usa LO REAL.
            La fórmula fija (precio − cant×costo − envío) queda solo para lo que Dropi PRO aún no pagó (entregas de hoy: paga al día siguiente). */
-        var real=(Number(v.bill_reemb)>0)?Number(v.bill_neto):(v.pago==='pre'&&v.bill_neto!=null)?(Number(v.precio)||0)+Number(v.bill_neto):null;
+        var real=(Number(v.bill_reemb)>0)?Number(v.bill_neto):(v.pago==='pre'&&v.bill_neto!=null)?((v.pp_neto!=null?Number(v.pp_neto):(Number(v.precio)||0))+Number(v.bill_neto)):null;   /* 01-12 (James): prepagado = cobro REAL de PayPal (neto) + billetera */
         x.entra+=(real!=null?real:((Number(v.precio)||0)-cant*cu-env))*tasaDia(k,'eur',t); }   /* 27-11: tasa del día de la entrega, no la de hoy */
       /* 02-11 (James: "claro que hay devoluciones, no las estás calculando"): Dropi PRO las marca "Rehusado" (antes solo se miraba
          devol|rechaz y salían 0) y, visto en la billetera (pedido #3557559), cuestan la logística que cobró al confirmar: se resta el envío */
