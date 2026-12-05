@@ -5155,7 +5155,7 @@ function irAprobarVerde(ev,p){ if(ev){ ev.stopPropagation(); ev.preventDefault()
 /* James 28-09 (2ª vuelta): "todo esto tiene que aparecer también en Colombia y en España y
    Portugal". Todas las secciones están en los tres países; cada una muestra SOLO lo de su
    país, y si un país todavía no tiene datos lo dice, nunca muestra los de Chile. */
-var MENU_PAIS={ radar:'todos,CL,ES,PT,CO,RO,MX,PL,GT', fases:'todos,CL,ES,PT,CO,RO,MX,PL,GT', historico:'todos,CL,ES,PT,CO', config:'todos,CL,ES,PT,CO,RO,MX,PL,GT', resumen:'todos,CL,ES,PT,CO,RO,MX,PL,GT' };   /* 09-11: + Perú */   /* 28-10: México como Rumanía */
+var MENU_PAIS={ radar:'todos,CL,ES,PT,CO,RO,MX,PL,GT', fases:'todos,CL,ES,PT,CO,RO,MX,PL,GT', ia:'todos,CL,ES,PT,CO,RO,MX,PL,GT', historico:'todos,CL,ES,PT,CO', config:'todos,CL,ES,PT,CO,RO,MX,PL,GT', resumen:'todos,CL,ES,PT,CO,RO,MX,PL,GT' };   /* 09-11: + Perú */   /* 28-10: México como Rumanía */
 function paisesDe(n){
   if(n.dataset.bot==='James') return 'CO';
   if(n.dataset.bot==='Carmen') return n.dataset.pt?'PT':'ES';   /* 20-10: "Carmen · España" en España, "Carmen · Portugal" en Portugal */
