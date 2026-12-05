@@ -2554,6 +2554,7 @@ const TITULOS={
   dropi:['Dropi · Guías','Estado de cada guía actualizado con Dropi · seguimiento'],
   radar:['Radar de productos','Lo que se está vendiendo en Dropi, medido por el inventario que se mueve'],
   fases:['Cierre por fases','Cada noche a las 21:00 se mide anuncio y página de cada campaña · tú respondes Sí o No · nada se cambia solo'],
+  ia:['Costo de la IA','Tokens reales de cada bot, sumados por n8n cada 30 min desde las respuestas de Anthropic · precio de lista de Haiku 4.5 · solo los flujos cuyo nodo HTTP guarda la respuesta'],
   calc:['Calculadora de combos','Costo y precio de venta por combo (1/2/3) en CLP · flete repartido'],
   aprobar:['Aprobación de ventas','Página + WhatsApp · solo lo que apruebes se monta en Dropi'],
   pedidos:['Pedidos de páginas','Shilajit y DRAINPRO · confirmación y estado Dropi'],
@@ -3195,6 +3196,7 @@ function mostrarVista(v){
   if(v==='calc') cargarCalc();
   if(v==='radar') cargarRadar();
   if(v==='fases') cargarFases();
+  if(v==='ia') cargarIA();
   if(v==='crm') cargarCrm();
   if(typeof cerrarDrawer==='function') cerrarDrawer();
   if(typeof volverLista==='function') volverLista();   // vuelve a la lista al cambiar de vista
@@ -3239,6 +3241,28 @@ async function fasesResponder(id,resp){
     toast(resp==='si'?'Anotado: SÍ. Lo preparo y te lo muestro antes de montar nada.':'Anotado: NO. Se queda como está.');
     cargarFases();
   }catch(e){ if(caja) caja.style.opacity='1'; toast('No se pudo guardar la respuesta: '+String(e&&e.message||e).slice(0,80)); }
+}
+/* ===== 04-12 COSTO DE LA IA (James "haz el punto 3"): lee /ia-uso (flujo n8n nWGrOZ3gVk1lnjDy, tabla fin_ia_uso). Solo lee. ===== */
+function _iaUsd(n){ n=Number(n); return isFinite(n)?('$'+n.toLocaleString('es-CO',{minimumFractionDigits:2,maximumFractionDigits:2})):'—'; }
+async function cargarIA(){
+  var td=document.getElementById('iaDias'), tf=document.getElementById('iaFlujos'), m=document.getElementById('iaMarca');
+  if(!td||!tf) return;
+  td.innerHTML='<tr><td colspan="3" class="vacio">Cargando…</td></tr>'; tf.innerHTML='<tr><td colspan="9" class="vacio">Cargando…</td></tr>';
+  try{
+    var r=await fetch(BASE+'/ia-uso',{cache:'no-store'}); var j=await r.json();
+    if(Array.isArray(j)) j=j[0]||{}; if(j&&j.r) j=j.r;
+    var dias=j.dias||[], flujos=j.flujos||[], marca=j.marca||null;
+    td.innerHTML=dias.length?dias.map(function(d){
+      return '<tr><td>'+_fasEsc(d.dia)+(d.dia===j.hoy?' <small style="color:#8a93a0">(hoy, va corriendo)</small>':'')+'</td><td>'+_fasN(d.llamadas)+'</td><td><b>'+_iaUsd(d.usd)+'</b></td></tr>';
+    }).join(''):'<tr><td colspan="3" class="vacio">Sin dato: la tabla todavía no tiene filas.</td></tr>';
+    tf.innerHTML=flujos.length?flujos.map(function(f){
+      return '<tr><td>'+_fasEsc(String(f.dia||'').slice(5,10))+'</td><td title="'+_fasEsc(f.flujo)+'">'+_fasEsc(String(f.flujo||'').slice(0,40))+'</td><td>'+_fasN(f.llamadas)+'</td><td>'+_fasN(f.sin_cache)+'</td><td>'+_fasN(f.esc_5m)+'</td><td>'+_fasN(f.esc_1h)+'</td><td>'+_fasN(f.lectura)+'</td><td>'+_fasN(f.salida)+'</td><td><b>'+_iaUsd(f.usd)+'</b></td></tr>';
+    }).join(''):'<tr><td colspan="9" class="vacio">Sin dato.</td></tr>';
+    if(m) m.textContent=marca?('última suma '+_fasCuando(marca.actualizado)+' · '+_fasEsc(j.precios||'')):(j.precios||'');
+  }catch(e){
+    td.innerHTML='<tr><td colspan="3" class="vacio" style="color:#991b1b">Sin dato: no se pudo leer /ia-uso ('+_fasEsc(e&&e.message||e)+').</td></tr>';
+    tf.innerHTML='<tr><td colspan="9" class="vacio" style="color:#991b1b">Sin dato.</td></tr>';
+  }
 }
 /* badge al abrir el panel + ?vista=fases desde el aviso del celular */
 document.addEventListener('DOMContentLoaded',function(){

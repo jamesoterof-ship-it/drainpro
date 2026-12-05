@@ -655,6 +655,11 @@ body:not([data-pais="CL"]) :is(#badgeCancelar,#badgeNovedades,#badgeListanegra,#
         Cierre por fases
         <span id="badgeFases" style="display:none;margin-left:auto;background:#e1283c;color:#fff;border-radius:999px;font-size:11px;font-weight:800;padding:1px 8px"></span>
       </div>
+      <!-- 04-12 James "haz el punto 3": cuánto gasta cada bot en Anthropic, medido de las respuestas que guarda n8n -->
+      <div class="nav-i" data-view="ia">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10"/><path d="M12 6v6l4 2"/></svg>
+        Costo de la IA
+      </div>
     </nav>
 
     <div class="grouplabel">
@@ -1287,6 +1292,29 @@ body:not([data-pais="CL"]) :is(#badgeCancelar,#badgeNovedades,#badgeListanegra,#
       </div>
     </div>
 
+    <!-- 04-12 James "haz el punto 3": costo de la IA por bot. Lo llena n8n (flujo "IA · medidor de tokens", cada 30 min) desde los usage de Anthropic -->
+    <div class="content view" id="view-ia">
+      <div class="panel" style="margin-bottom:16px">
+        <div class="tbl-head">
+          <h2>&#129302; Costo de la IA (Anthropic) por d&iacute;a</h2>
+          <span style="font-size:12px;color:#8a93a0">Tokens reales que devolvi&oacute; Anthropic en cada respuesta, sumados por n8n cada 30 min &middot; d&iacute;as en hora de Bogot&aacute; &middot; precio de lista de Haiku 4.5</span>
+          <button type="button" onclick="cargarIA()" style="margin-left:auto;font-size:12.5px;padding:8px 14px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);color:var(--ink-2);cursor:pointer">Actualizar</button>
+        </div>
+        <div class="tbl-wrap">
+          <table style="min-width:420px"><thead><tr><th>D&iacute;a</th><th>Llamadas</th><th>USD</th></tr></thead>
+          <tbody id="iaDias"><tr><td colspan="3" class="vacio">Cargando&hellip;</td></tr></tbody></table>
+        </div>
+      </div>
+      <div class="panel" style="margin-bottom:16px">
+        <div class="tbl-head"><h2>&#128202; Por bot o flujo</h2><span id="iaMarca" style="font-size:12px;color:#8a93a0"></span></div>
+        <div class="tbl-wrap">
+          <table style="min-width:980px"><thead><tr><th>D&iacute;a</th><th>Flujo</th><th>Llamadas</th><th>Sin cach&eacute;</th><th>Cach&eacute; escrita 5 min</th><th>Cach&eacute; escrita 1 h</th><th>Cach&eacute; le&iacute;da</th><th>Salida</th><th>USD</th></tr></thead>
+          <tbody id="iaFlujos"><tr><td colspan="9" class="vacio">Cargando&hellip;</td></tr></tbody></table>
+        </div>
+        <div style="font-size:12px;color:#8a93a0;padding:8px 16px 12px">Solo cuenta las llamadas cuya respuesta queda guardada en n8n: los bots de WhatsApp, las retomas y las postventas. Los inspectores de pedidos, los comentarios de redes y las novedades llaman desde c&oacute;digo y no dejan la respuesta guardada; esos no aparecen aqu&iacute; todav&iacute;a. El total de la cuenta es el de la consola de Anthropic.</div>
+      </div>
+    </div>
+
     <div class="content view" id="view-calc">
       <div class="panel" style="margin-bottom:16px">
         <div class="tbl-head"><h2>Calculadora de combos</h2><span style="font-size:12px;color:#8a93a0">en CLP · flete, Meta y devolución son el PROMEDIO fijo de tu histórico (editables) · al elegir producto solo cambia el costo · flete+Meta se cargan con la devolución</span></div>
@@ -1695,7 +1723,7 @@ body:not([data-pais="CL"]) :is(#badgeCancelar,#badgeNovedades,#badgeListanegra,#
      apagado. Para devolverlo: recuperar este bloque del commit anterior y activar el flujo. -->
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
-<script src="app.js?v=386"></script>
+<script src="app.js?v=387"></script>
 <script src="ganancia.js?v=135"></script>
 </body>
 </html>
