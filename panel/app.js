@@ -2429,7 +2429,9 @@ function renderAprobar(){
      venta de la manana no se hundiera. James lo pidio al reves el 07-09: al abrir
      el panel quiere ver primero lo que acaba de entrar. */
   let arr=items.sort((a,b)=>b.orden-a.orden);
-  if(fAprob==='pend')  arr=arr.filter(x=>x.st==='pendiente' && !x.prog && !x.dud);
+  /* 09-12 James ("igual que España y México"): la APROBADA se queda en Pendientes, marcada "Aprobado ⏳", hasta que el montador la
+     crea en Dropi (pasa a montado y se va sola). Antes se iba de la lista en el acto y quedaba invisible hasta Trabadas (80 min). */
+  if(fAprob==='pend')  arr=arr.filter(x=>(x.st==='pendiente' || x.st==='aprobado') && !x.prog && !x.dud);
   if(fAprob==='pago')  arr=arr.filter(x=>x.st==='esperapago');
   if(fAprob==='dud')   arr=arr.filter(x=>x.dud);
   if(fAprob==='trab')  arr=arr.filter(x=>x.trab);
