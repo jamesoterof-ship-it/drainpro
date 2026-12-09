@@ -3,6 +3,17 @@
    WhatsApp (n8n) + Páginas (Apps Script) · refresco 15 s
    ============================================================ */
 const BASE='https://n8n-production-8a42.up.railway.app/webhook';
+/* 09-12 James ("el panel está demasiado lento"; medido: 103 llamadas a n8n al abrir, la caja de España 5 veces a la vez y
+   las confirmaciones de cada país 6 veces): UNA sola llamada en vuelo por ruta. Si la misma consulta GET a n8n ya va en
+   camino, las demás se cuelgan de esa y reciben una copia de la misma respuesta. El ?t= de cada llamada no las distingue. */
+(function(){ var enVuelo={}; var orig=window.fetch;
+  window.fetch=function(u,o){ var url=typeof u==='string'?u:((u&&u.url)||''); var get=!o||!o.method||String(o.method).toUpperCase()==='GET';
+    if(!get||url.indexOf(BASE)!==0) return orig.apply(this,arguments);
+    var k=url.replace(/([?&])t=\d+(&|$)/,'$1').replace(/[?&]$/,'');
+    if(!enVuelo[k]){ var p=orig.apply(this,arguments); enVuelo[k]=p; p.then(function(){ delete enVuelo[k]; },function(){ delete enVuelo[k]; }); }
+    return enVuelo[k].then(function(r){ return r.clone(); });
+  };
+})();
 const URL_CONV=BASE+'/leer-conversaciones';
 const URL_HIST=BASE+'/historial';
 const URL_PAUSA=BASE+'/pausar-activar';
@@ -3675,7 +3686,9 @@ document.addEventListener('click',function(e){
 });
 document.addEventListener('change',function(e){ if(e.target&&(e.target.id==='finDesde'||e.target.id==='finHasta')){ window._fDesde=(document.getElementById('finDesde')||{}).value||''; window._fHasta=(document.getElementById('finHasta')||{}).value||''; document.querySelectorAll('#finRango .minitab').forEach(function(b){b.classList.remove('act');}); renderFinanzas(); } });
 document.addEventListener('input',function(e){ if(e.target&&e.target.id==='finBuscar'){ window._finBuscar=e.target.value; _renderFinTabla(window._finPedidos); } });
-setInterval(function(){ var f=document.getElementById('view-finanzas'),d=document.getElementById('view-dropi'); if((f&&f.classList.contains('act'))||(d&&d.classList.contains('act'))) cargarFinanzas(); }, 180000);
+/* 09-12 James ("entregas al día, como Chile"): los pedidos de Dropi se vuelven a pedir cada 2 min en TODAS las vistas
+   (antes: cada 3 min y solo con Finanzas o Dropi abiertas). Con la pestaña oculta no se pide nada. */
+setInterval(function(){ if(document.hidden) return; cargarFinanzas(); }, 120000);
 
 /* 14-10 (James: "el panel de Chile demora una eternidad"): medido en local, al abrir el panel la MISMA tanda de 6 webhooks salía
    5 veces seguidas (la carga inicial + cada "visibilitychange" del navegador + la recarga de la lista de pedidos). La primera tanda
