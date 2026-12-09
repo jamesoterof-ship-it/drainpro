@@ -464,6 +464,16 @@ function _colEjeY(){ return _esOscuro()?'#e6ebf3':'#5a6470'; }
   function lum(c){ var m=String(c||'').match(/\d+(\.\d+)?/g); if(!m||m.length<3) return null; if(m[3]!==undefined&&+m[3]<0.5) return null;
     var v=m.slice(0,3).map(function(x){ x=+x/255; return x<=.03928?x/12.92:Math.pow((x+.055)/1.055,2.4); }); return .2126*v[0]+.7152*v[1]+.0722*v[2]; }
   function aclarar(c){ var m=String(c).match(/\d+/g); if(!m) return c; var r=m.slice(0,3).map(function(x){ return Math.round(+x+(255-x)*.8); }); return 'rgb('+r.join(',')+')'; }   /* casi blanco: James quiere que resalten */
+  /* 09-12 James ("las letras en rojo sobre rojo: ¿cómo voy a identificar qué dice? nada"): dentro de una fila teñida,
+     todo texto escrito en color oscuro (motivo del inspector #b71c1c, zona roja, #8a6100…) sin fondo propio pasa a casi
+     blanco. Las pastillas con fondo propio se quedan como están (ya las arregla el vigía). Se deshace en claro. */
+  function letrasClaras(tr){
+    tr.querySelectorAll('[style*="color"]').forEach(function(e){
+      if(e.dataset.oscTx) return; if(e.style.backgroundColor) return;
+      var lc=lum(e.style.color); if(lc===null||lc>=0.5) return;
+      e.dataset.oscTx=e.style.color; e.style.color=aclarar(e.style.color);
+    });
+  }
   function arreglar(root){
     if(!root||!root.querySelectorAll) return;
     var lista=root.querySelectorAll('[style*="background"]'); if(root.matches&&root.matches('[style*="background"]')) lista=[root].concat(Array.prototype.slice.call(lista));
@@ -474,8 +484,8 @@ function _colEjeY(){ return _esOscuro()?'#e6ebf3':'#5a6470'; }
       /* 09-12 James ("en oscuro no logro identificar la roja y la amarilla"): las filas del inspector (ROJO #fdecec / abono
          #fdecea, AMARILLO #fffaeb) no se aplanan a gris: en oscuro van con tinte del mismo color y una franja al borde. */
       var _m=String(bg).match(/\d+/g)||[], _r=+_m[0],_g=+_m[1],_b=+_m[2];
-      if(el.tagName==='TR' && _r>=250 && _g<=238 && _b<=238){ el.style.backgroundColor='rgba(198,40,40,.30)'; el.style.boxShadow='inset 5px 0 0 #e53935'; el.dataset.oscSh='1'; return; }
-      if(el.tagName==='TR' && _r>=250 && _g>=245 && _b<=240){ el.style.backgroundColor='rgba(232,168,0,.26)'; el.style.boxShadow='inset 5px 0 0 #f0b429'; el.dataset.oscSh='1'; return; }
+      if(el.tagName==='TR' && _r>=250 && _g<=238 && _b<=238){ el.style.backgroundColor='rgba(198,40,40,.30)'; el.style.boxShadow='inset 5px 0 0 #e53935'; el.dataset.oscSh='1'; letrasClaras(el); return; }
+      if(el.tagName==='TR' && _r>=250 && _g>=245 && _b<=240){ el.style.backgroundColor='rgba(232,168,0,.26)'; el.style.boxShadow='inset 5px 0 0 #f0b429'; el.dataset.oscSh='1'; letrasClaras(el); return; }
       el.style.backgroundColor='rgba(255,255,255,.10)';
       var lf=lum(el.style.color); if(lf!==null&&lf<0.5) el.style.color=aclarar(el.style.color);
       if(el.style.borderColor&&lum(el.style.borderColor)>0.5) el.style.borderColor='rgba(255,255,255,.22)';
@@ -485,6 +495,7 @@ function _colEjeY(){ return _esOscuro()?'#e6ebf3':'#5a6470'; }
     document.querySelectorAll('[data-osc-ok]').forEach(function(el){
       el.style.backgroundColor=el.dataset.oscBg; el.style.color=el.dataset.oscFg; el.style.borderColor=el.dataset.oscBd;
       if(el.dataset.oscSh){ el.style.boxShadow=''; delete el.dataset.oscSh; }
+      el.querySelectorAll('[data-osc-tx]').forEach(function(e){ e.style.color=e.dataset.oscTx; delete e.dataset.oscTx; });
       delete el.dataset.oscOk; delete el.dataset.oscBg; delete el.dataset.oscFg; delete el.dataset.oscBd;
     });
   }
