@@ -471,6 +471,11 @@ function _colEjeY(){ return _esOscuro()?'#e6ebf3':'#5a6470'; }
       if(el.dataset.oscOk) return;
       var bg=el.style.backgroundColor, l=lum(bg); if(l===null||l<0.55) return;   /* solo fondos claros */
       el.dataset.oscOk='1'; el.dataset.oscBg=bg; el.dataset.oscFg=el.style.color||''; el.dataset.oscBd=el.style.borderColor||'';
+      /* 09-12 James ("en oscuro no logro identificar la roja y la amarilla"): las filas del inspector (ROJO #fdecec / abono
+         #fdecea, AMARILLO #fffaeb) no se aplanan a gris: en oscuro van con tinte del mismo color y una franja al borde. */
+      var _m=String(bg).match(/\d+/g)||[], _r=+_m[0],_g=+_m[1],_b=+_m[2];
+      if(el.tagName==='TR' && _r>=250 && _g<=238 && _b<=238){ el.style.backgroundColor='rgba(198,40,40,.30)'; el.style.boxShadow='inset 5px 0 0 #e53935'; el.dataset.oscSh='1'; return; }
+      if(el.tagName==='TR' && _r>=250 && _g>=245 && _b<=240){ el.style.backgroundColor='rgba(232,168,0,.26)'; el.style.boxShadow='inset 5px 0 0 #f0b429'; el.dataset.oscSh='1'; return; }
       el.style.backgroundColor='rgba(255,255,255,.10)';
       var lf=lum(el.style.color); if(lf!==null&&lf<0.5) el.style.color=aclarar(el.style.color);
       if(el.style.borderColor&&lum(el.style.borderColor)>0.5) el.style.borderColor='rgba(255,255,255,.22)';
@@ -479,6 +484,7 @@ function _colEjeY(){ return _esOscuro()?'#e6ebf3':'#5a6470'; }
   function deshacer(){
     document.querySelectorAll('[data-osc-ok]').forEach(function(el){
       el.style.backgroundColor=el.dataset.oscBg; el.style.color=el.dataset.oscFg; el.style.borderColor=el.dataset.oscBd;
+      if(el.dataset.oscSh){ el.style.boxShadow=''; delete el.dataset.oscSh; }
       delete el.dataset.oscOk; delete el.dataset.oscBg; delete el.dataset.oscFg; delete el.dataset.oscBd;
     });
   }
