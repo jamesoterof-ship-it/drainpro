@@ -99,9 +99,9 @@ window.CONFIG = {
   revSeed: 96,
 
   /* ---- Garantía ---- */
-  garDias: 30,
-  garTitle: "Garantía de satisfacción",
-  garText: "Si al aplicarlo no te sella la filtración, nos escribes dentro de 30 días y lo resolvemos.",
+  garDias: 48,
+  garTitle: "Garantía del producto",
+  garText: "Si tu pedido llega dañado, con defecto de fábrica o no es lo que describe esta página, lo cambiamos o te devolvemos tu dinero. Avísanos dentro de las 48 horas siguientes a la entrega, con una foto.",
 
   /* ---- FAQ ---- */
   faq: [

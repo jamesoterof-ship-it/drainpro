@@ -61,7 +61,7 @@ window.CONFIG = {
 
   /* ---- Cómo se usa (intro + 3 pasos) ---- */
   howTitle: "Tres pasos y el clóset queda libre",
-  howIntro: "Vienen plegadas. Se arman en segundos y quedan firmes: la estructura interna hace que no se desarmen aunque las llenes.",
+  howIntro: "Vienen plegadas. Se arman en segundos y quedan listas para llenarlas.",
   howSteps: [
     { t:"Ábrela y ármala", d:"Llega plegada. La abres, calzas la base y queda parada sola. No necesita herramientas." },
     { t:"Guarda y cierra", d:"Le entra un plumón king completo, o seis frazadas, o dieciséis prendas dobladas. Cierras el cierre y listo." },
@@ -87,7 +87,7 @@ window.CONFIG = {
   cmpTitle: "No todas las cajas son del mismo porte",
   comparativa: [
     "98 litros por caja. Las que venden por ahí traen 26: casi cuatro veces menos.",
-    "Estructura interna que la mantiene parada aunque la llenes hasta arriba.",
+    "Amplia capacidad: para ropa voluminosa como suéteres, edredones y frazadas.",
     "Ventana transparente y asas reforzadas: la bajas del clóset sin que se rasgue."
   ],
 
@@ -96,14 +96,14 @@ window.CONFIG = {
   revSeed: 312,
 
   /* ---- Garantía ---- */
-  garDias: 30,
-  garTitle: "Garantía total de satisfacción",
-  garText: "Si la caja llega con algún defecto, te la cambiamos. Tienes 30 días y no pagas nada por adelantado: revisas el producto cuando el repartidor te lo entrega.",
+  garDias: 48,
+  garTitle: "Garantía del producto",
+  garText: "Si tu pedido llega dañado, con defecto de fábrica o no es lo que describe esta página, lo cambiamos o te devolvemos tu dinero. Avísanos dentro de las 48 horas siguientes a la entrega, con una foto.",
 
   /* ---- FAQ ---- */
   faq: [
     { q:"¿De qué tamaño es cada caja?", a:"60 cm de largo, 43 de ancho y 38 de alto: unos 98 litros. Le entra un plumón king completo, seis frazadas gruesas o dieciséis prendas dobladas." },
-    { q:"¿Se aplastan cuando las apilo?", a:"No. Llevan una estructura interna en las paredes que las mantiene firmes, así que puedes ponerlas una sobre otra sin que se hundan." },
+    { q:"¿Cómo la guardo cuando no la uso?", a:"Se pliega y la guardas donde sea, sin que ocupe espacio. Y para moverla cargada trae asas reforzadas, así la llevas de un lugar a otro sin esfuerzo." },
     { q:"¿Qué colores llegan?", a:"Vienen en gris, celeste y rosado. Si tienes preferencia nos la dices al confirmar el pedido y la tomamos en cuenta según disponibilidad." },
     { q:"¿Sirven para guardar debajo de la cama?", a:"Sí, siempre que tu cama tenga al menos 40 cm de alto libre. Si es más baja, la mejor opción es arriba del clóset o en el altillo." },
     { q:"¿Cómo pago?", a:"Contra entrega: pagas en efectivo cuando el repartidor te deja el pedido en tu casa. No pagas nada por adelantado." },

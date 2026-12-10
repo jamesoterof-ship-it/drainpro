@@ -47,7 +47,7 @@ set("year", new Date().getFullYear());
 
 /* ---------- 3) Marquees ---------- */
 (function(){
-  var items = ["Calidad Premium","Envío Gratis","Pago Contra Entrega","Satisfacción Garantizada","Mejores Precios"];
+  var items = ["Calidad Premium","Envío Gratis","Pago Contra Entrega","Garantía de Producto","Mejores Precios"];
   var h = items.concat(items).map(function(t){return "<span>✦ "+t+"</span>";}).join("");
   html("mq1", h); html("mq2", h);
 })();
