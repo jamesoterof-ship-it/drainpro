@@ -5401,13 +5401,17 @@ function diasGananciaPL(cb){
     if(!t){ cb([]); return; }
     var dia=function(k){ return por[k]||(por[k]={dia:k,entregas:0,entra:0,devol:0,devoluciones:0,meta:0,camila:0,sueldo:0,queda:0}); };
     (CAJA_PL.ventas||[]).forEach(function(v){
-      if(!v.dropi_dia) return; var k=String(v.dropi_dia).slice(0,10);
-      if(/entreg/i.test(v.dropi||'')){ var x=dia(k), cant=Number(v.cant)||1;
-        x.entregas++; var cu=(C.producto_pln_por&&C.producto_pln_por[v.prod])||C.producto_pln||0;
-        /* 27-11 (auditoría): si la billetera de Dropi PRO ya movió el pedido, se usa lo real (bill_neto); la fórmula fija solo si aún no pagó */
-        var realPL=(Number(v.bill_reemb)>0)?Number(v.bill_neto):(v.pago==='pre'&&v.bill_neto!=null)?((v.pp_neto!=null?Number(v.pp_neto):(Number(v.precio)||0))+Number(v.bill_neto)):null;   /* 01-12 (James): prepagado = cobro REAL de PayPal (neto) + billetera */
-        x.entra+=(realPL!=null?realPL:((Number(v.precio)||0)-cant*cu-(C.envio_pln||0)))*tasaDia(k,'pln',t); }   /* 27-11: tasa del día de la entrega */
-      else if(/devol|rechaz|rehus/i.test(v.dropi||'')){ var y=dia(k); y.devoluciones++; y.devol+=(v.bill_neto!=null?Math.max(0,-Number(v.bill_neto)):(C.devolucion_pln||0))*tasaDia(k,'pln',t); }   /* 27-11: "Rehusado" también cuenta; lo que cobró de verdad */
+      /* 11-12 (James): igual que España: la entrega y la cifra las pone Dropi PRO en la ficha (ben_st = 8, ben = "Beneficio"); la billetera la reemplaza al abonar */
+      var entregadoPro=(Number(v.ben_st)===8), k=String(entregadoPro&&v.ben_ent?v.ben_ent:(v.dropi_dia||'')).slice(0,10);
+      if(!k) return;
+      if(entregadoPro||/entreg/i.test(v.dropi||'')){ var x=dia(k);
+        x.entregas++;
+        var realPL=(Number(v.bill_reemb)>0)?Number(v.bill_neto)
+          :(v.pago==='pre')?(v.bill_neto!=null?((v.pp_neto!=null?Number(v.pp_neto):0)+Number(v.bill_neto)):(v.pp_neto!=null&&v.ben_coste!=null?Number(v.pp_neto)-Number(v.ben_coste):null))
+          :(v.ben!=null?Number(v.ben):null);
+        if(realPL==null){ x.pendientes=(x.pendientes||0)+1; }   /* sin dato real todavía: cuenta la entrega, no suma plata */
+        else x.entra+=realPL*tasaDia(k,'pln',t); }   /* 27-11: tasa del día de la entrega */
+      else if(Number(v.ben_st)===9||Number(v.ben_st)===10||/devol|rechaz|rehus/i.test(v.dropi||'')){ var y=dia(k); y.devoluciones++; y.devol+=(v.bill_neto!=null?Math.max(0,-Number(v.bill_neto)):(C.devolucion_pln||0))*tasaDia(k,'pln',t); }   /* 27-11: "Rehusado" también cuenta; lo que cobró de verdad · 11-12: 9 y 10 = Rehusado en la ficha de Dropi PRO */
     });
     (CAJA_PL.pauta||[]).forEach(function(p){ dia(p.dia).meta+=Number(p.cop)||0; });
     cb(Object.keys(por).map(function(k){ var x=por[k]; x.entra=Math.round(x.entra); x.devol=Math.round(x.devol); x.queda=x.entra-x.devol-x.meta; return x; })
@@ -5458,19 +5462,27 @@ window.diasGananciaPais=function(P,cb){
     var dia=function(k){ return por[k]||(por[k]={dia:k,entregas:0,entra:0,devol:0,devoluciones:0,meta:0,camila:0,sueldo:0,queda:0}); };
     /* 20-10: cada pestaña con SUS ventas (la caja trae el país de cada una) */
     (CAJA_ES.ventas||[]).filter(function(v){ return (String(v.pais||'ES').toUpperCase()==='PT'?'PT':'ES')===P; }).forEach(function(v){
-      if(!v.dropi_dia) return; var k=String(v.dropi_dia).slice(0,10);
-      /* Portugal: CTT 24 h 5,39 € + fulfillment 1 € + contra reembolso 1 € = 7,39 € (tarifa que mandó Dropi PRO el 24-09, IVA incluido) */
+      /* 11-12 (James: "el pedido entregado tiene que entrar enseguida con los valores reales"): la entrega la marca Dropi PRO en la
+         ficha del pedido (ben_st = 8, fecha ben_ent); si la ficha aún no se leyó, vale el estado "Entregado" de las novedades. */
+      var entregadoPro=(Number(v.ben_st)===8), k=String(entregadoPro&&v.ben_ent?v.ben_ent:(v.dropi_dia||'')).slice(0,10);
+      if(!k) return;
       var env=P==='PT'?(C.envio_pt_eur||7.39):String(v.cp||'').indexOf('07')===0?(C.envio_baleares_eur||0):(C.envio_eur||0);
-      if(/entreg/i.test(v.dropi||'')){ var x=dia(k), cant=Number(v.cant)||1;
-        x.entregas++; var cu=(C.producto_eur_por&&C.producto_eur_por[v.prod])||C.producto_eur||0; /* 29-09: coste de CADA producto (cabezal 4,22 · bálsamo 2,41) */
-        /* 27-11 (auditoría, James: "estamos hablando de dinero"): si la billetera de Dropi PRO ya movió este pedido (bill_neto = suma de
-           reembolso − producto − logística; en pago anticipado el precio nos llegó por el link y la billetera solo cobra), se usa LO REAL.
-           La fórmula fija (precio − cant×costo − envío) queda solo para lo que Dropi PRO aún no pagó (entregas de hoy: paga al día siguiente). */
-        var real=(Number(v.bill_reemb)>0)?Number(v.bill_neto):(v.pago==='pre'&&v.bill_neto!=null)?((v.pp_neto!=null?Number(v.pp_neto):(Number(v.precio)||0))+Number(v.bill_neto)):null;   /* 01-12 (James): prepagado = cobro REAL de PayPal (neto) + billetera */
-        x.entra+=(real!=null?real:((Number(v.precio)||0)-cant*cu-env))*tasaDia(k,'eur',t); }   /* 27-11: tasa del día de la entrega, no la de hoy */
+      if(entregadoPro||/entreg/i.test(v.dropi||'')){ var x=dia(k);
+        x.entregas++;
+        /* 11-12 (James: "nada de cuentas mías"): el pedido entra CON LA CIFRA DE DROPI PRO en el momento en que Dropi PRO lo marca entregado:
+           'ben' = el "Beneficio" que Dropi PRO pone en la ficha (total − productos con IVA − envío − extra). Cuando la billetera lo abona
+           (bill_reemb > 0) se reemplaza por el abono real (en 33 de 40 pedidos de diciembre fue el mismo céntimo; en 7 la billetera abonó
+           0,85–2,51 € menos porque el proveedor subió el costo entre el montaje y la entrega). Prepagado: cobro REAL de PayPal (neto) +
+           billetera si ya movió, o − coste total de Dropi PRO si todavía no. Si no hay NINGÚN dato real, el pedido cuenta como entrega
+           pero NO suma plata (pendiente de abono): se acabó la fórmula precio − costo − envío. */
+        var real=(Number(v.bill_reemb)>0)?Number(v.bill_neto)
+          :(v.pago==='pre')?(v.bill_neto!=null?((v.pp_neto!=null?Number(v.pp_neto):0)+Number(v.bill_neto)):(v.pp_neto!=null&&v.ben_coste!=null?Number(v.pp_neto)-Number(v.ben_coste):null))
+          :(v.ben!=null?Number(v.ben):null);
+        if(real==null){ x.pendientes=(x.pendientes||0)+1; }
+        else x.entra+=real*tasaDia(k,'eur',t); }   /* 27-11: tasa del día de la entrega, no la de hoy */
       /* 02-11 (James: "claro que hay devoluciones, no las estás calculando"): Dropi PRO las marca "Rehusado" (antes solo se miraba
          devol|rechaz y salían 0) y, visto en la billetera (pedido #3557559), cuestan la logística que cobró al confirmar: se resta el envío */
-      else if(/devol|rechaz|rehus/i.test(v.dropi||'')){ var y=dia(k); y.devoluciones++;
+      else if(Number(v.ben_st)===9||Number(v.ben_st)===10||/devol|rechaz|rehus/i.test(v.dropi||'')){ var y=dia(k); y.devoluciones++;   /* 11-12: 9 y 10 = "Rehusado" en la ficha de Dropi PRO (vale aunque las novedades no tengan estado, como Portugal 2) */
         /* 27-11: la devolución cuesta lo que la billetera cobró de verdad (logística real 5,75–9,04 €, menos lo que Dropi devolvió); el envío fijo solo si no hay movimiento */
         y.devol+=(v.bill_neto!=null?Math.max(0,-Number(v.bill_neto)):(C.devolucion_eur||env))*tasaDia(k,'eur',t); }
     });
@@ -6356,7 +6368,7 @@ function sumaCaja(arr,keys){
     /* 17-11 (James: "nunca me puedo confiar de sus números"): si la caja no pudo leer Meta ese día, llega meta=null
        (meta_sin_dato=true). Eso NO es un 0: se marca sinMeta y el resumen lo pinta en rojo "sin leer". */
     if(x.meta===null||x.meta_sin_dato===true) s.sinMeta=true;
-    ['entregas','entra','devoluciones','devol','meta','camila'].forEach(function(k){ s[k]+=Number(x[k])||0; }); });
+    ['entregas','entra','devoluciones','devol','meta','camila','pendientes'].forEach(function(k){ s[k]+=Number(x[k])||0; }); });   /* 11-12: pendientes = entregados que Dropi PRO aún no tiene con cifra (no suman plata) */
   /* 02-11 (James): "mi sueldo quítalo, no lo calcules en ningún lado": ya no se resta */
   s.queda=s.entra-s.devol-s.meta-s.camila; return s;
 }
@@ -6412,7 +6424,7 @@ function pintarCierre(C){
     return '<tr><td><span class="pais"><span class="flag '+p.flag+'"></span>'+p.nom+'</span></td><td>'+fecha+'</td>'+
       (p.n?cel(p.n,p.vLoc+' · ≈ '+cop(p.vCop)):vac('0 · todavía sin ventas'))+
       (vacio?vac(p.sin||'0 · Dropi no marcó nada ('+lbl+')'):
-        cel(c.entregas,'entra '+cop(c.entra))+
+        cel(c.entregas,'entra '+cop(c.entra)+(c.pendientes?' <span style="color:var(--red)">· '+c.pendientes+' sin cifra todavía</span>':''))+
         (c.devoluciones?cel(c.devoluciones,'−'+cop(c.devol),'neg'):vac('0'))+
         /* 17-11: Meta sin leer va en ROJO, nunca como $0 */
         (c.sinMeta?cel('<span style="color:var(--red)">⚠ sin leer</span>','Meta no respondió','neg'):c.meta?cel(cop(c.meta),''):vac('$0'))+
