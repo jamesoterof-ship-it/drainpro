@@ -99,9 +99,9 @@ window.CONFIG = {
   revSeed: 96,
 
   /* ---- Garantía ---- */
-  garDias: 48,
-  garTitle: "Garantía del producto",
-  garText: "Si tu pedido llega dañado, con defecto de fábrica o no es lo que describe esta página, lo cambiamos o te devolvemos tu dinero. Avísanos dentro de las 48 horas siguientes a la entrega, con una foto.",
+  garDias: 30,
+  garTitle: "Garantía de 30 días",
+  garText: "Te garantizamos que tu producto cumple con todo lo que te mostramos en esta página. Si no funciona como aquí se describe, te lo cambiamos por uno nuevo sin costo, dentro de los 30 días siguientes a la entrega. Y si llega dañado por el envío o no es lo que pediste, avísanos en las primeras 48 horas, con una foto, y te lo reponemos.",
 
   /* ---- FAQ ---- */
   faq: [
