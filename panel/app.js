@@ -3321,37 +3321,158 @@ async function cargarIA(){
 /* ===== 16-12 EFECTIVIDAD DE ENTREGA POR PRODUCTO (James: "ahora la pestaña de efectividad… por producto"): lee /efectividad-entrega
    (flujo n8n "Panel · Efectividad de entrega por producto"), pedidos REALES de Dropi (CL/MX/GT) y Dropi PRO (ES/PT/RO/PL). Solo lee.
    % de entrega y de devolución SOLO sobre pedidos cerrados (entregados + devueltos): lo que sigue en camino no se adivina. ===== */
-var _efDias=60, _efDatos=null;
+var _efDias=60, _efPais=null, _efProd=null, _efDatos=null;
+var EF_PAISES=[['todos','Todos'],['CL','Chile'],['MX','México'],['GT','Guatemala'],['ES','España'],['PT','Portugal'],['RO','Rumanía'],['PL','Polonia']];
+var EF_NOM={todos:'Todos los países',CL:'Chile',MX:'México',GT:'Guatemala',ES:'España',PT:'Portugal',RO:'Rumanía',PL:'Polonia',CO:'Colombia'};
+var EF_EU={ES:1,PT:1,RO:1,PL:1};
+var EF_COL={ent:'#1d9e75',dev:'#c0392b',cam:'#7c93d8',can:'#98a1b0',amar:'#d97706'};
 function _efN(n){ n=Number(n); return isFinite(n)?n.toLocaleString('es-CO'):'—'; }
-function _efPct(n){ return (n==null||n==='')?'—':(Number(n).toLocaleString('es-CO',{maximumFractionDigits:1})+' %'); }
+function _efPct(n){ return (n==null||n===''||!isFinite(Number(n)))?'—':(Number(n).toLocaleString('es-CO',{maximumFractionDigits:1})+' %'); }
+function _efNivel(pd,cerr){ if(!cerr||cerr<10) return 'POCO'; var p=Number(pd); return p>=30?'ROJA':(p>=20?'AMAR':'OK'); }
+function _efColNivel(n){ return n==='ROJA'?EF_COL.dev:(n==='AMAR'?EF_COL.amar:(n==='OK'?EF_COL.ent:EF_COL.can)); }
 function _efSem(pd,cerr){
-  if(!cerr||cerr<10) return '<span class="fas-sem fas-POCO" title="menos de 10 pedidos cerrados: todavía no dice nada">pocos</span>';
-  var p=Number(pd), c=p>=30?'ROJA':(p>=20?'AMAR':'OK');
-  return '<span class="fas-sem fas-'+c+'">'+_efPct(pd)+'</span>';
+  var n=_efNivel(pd,cerr);
+  if(n==='POCO') return '<span class="fas-sem fas-POCO" title="menos de 10 pedidos cerrados: todavía no dice nada">pocos</span>';
+  return '<span class="fas-sem fas-'+n+'">'+_efPct(pd)+'</span>';
 }
-function efDias(d){ _efDias=d; cargarEfectividad(); }
-async function cargarEfectividad(){
-  var tb=document.getElementById('efTabla'), tp=document.getElementById('efPaises'), m=document.getElementById('efMarca'); if(!tb) return;
-  document.querySelectorAll('#efSeg button').forEach(function(b){ var act=Number(b.dataset.d)===_efDias; b.style.background=act?'#0f172a':'var(--surface-2)'; b.style.color=act?'#fff':'var(--ink-2)'; });
-  tb.innerHTML='<tr><td colspan="10" class="vacio">Cargando…</td></tr>';
+function _efSurf(){ try{ return getComputedStyle(document.documentElement).getPropertyValue('--surface').trim()||'#ffffff'; }catch(e){ return '#ffffff'; } }
+function _efInk(){ try{ return getComputedStyle(document.documentElement).getPropertyValue('--ink').trim()||'#0f1729'; }catch(e){ return '#0f1729'; } }
+function _efGrid(){ return (document.documentElement.getAttribute('data-theme')==='dark')?'#2a3344':'#eef0f2'; }
+function _efChart(id,opt,alto){
+  var el=document.getElementById(id); if(!el||typeof echarts==='undefined') return;
+  if(alto) el.style.height=alto+'px';
+  if(el.querySelector('.vacio')) el.innerHTML='';
+  var inst=echarts.getInstanceByDom(el)||echarts.init(el,null,{renderer:'svg'});
+  inst.setOption(opt,true); _vigilarTamano(el); return inst;
+}
+function _efVacio(id,txt){ var el=document.getElementById(id); if(!el) return; var i=echarts.getInstanceByDom(el); if(i) i.dispose(); el.innerHTML='<div class="vacio" style="padding:40px 16px;text-align:center">'+_fasEsc(txt)+'</div>'; }
+function efDias(d){ _efDias=d; cargarEfectividad(true); }
+function efPais(p){ _efPais=p; _efProd=null; renderEfectividad(); }
+function efProd(nombre){ _efProd=(_efProd===nombre)?null:nombre; renderEfectividad(); }
+/* al entrar desde el menú toma el país elegido a la izquierda; con los botones de días conserva la subpestaña */
+async function cargarEfectividad(conservar){
+  var k=document.getElementById('efKpis'); if(!k) return;
+  if(!conservar||_efPais===null) _efPais=(typeof fPais!=='undefined'&&fPais&&fPais!=='todos')?fPais:'todos';
+  document.querySelectorAll('#efSeg .minitab[data-d]').forEach(function(b){ b.classList.toggle('act',Number(b.dataset.d)===_efDias); });
+  k.innerHTML='<div class="vacio" style="padding:10px 0">Leyendo los pedidos de Dropi…</div>';
   try{
     var r=await fetch(BASE+'/efectividad-entrega?dias='+_efDias,{cache:'no-store'}); var j=await r.json();
     if(Array.isArray(j)) j=j[0]||{}; if(j&&j.data) j=j.data; _efDatos=j;
-    var pais=(typeof fPais!=='undefined'&&fPais&&fPais!=='todos')?fPais:null;
-    var filas=pais?(j.por_pais_producto||[]).filter(function(x){ return x.pais===pais; }):(j.por_producto||[]);
-    var paises=(j.por_pais||[]).filter(function(x){ return !pais||x.pais===pais; });
-    if(tp) tp.innerHTML=paises.length?paises.map(function(p){
-      return '<tr><td><b>'+_fasEsc(p.pais)+'</b></td><td>'+_efN(p.pedidos)+'</td><td>'+_efN(p.entregados)+'</td><td>'+_efN(p.devueltos)+'</td><td>'+_efN(p.cancelados)+'</td><td>'+_efN(p.en_camino)+'</td><td><b>'+_efPct(p.pct_entrega)+'</b></td><td>'+_efSem(p.pct_devolucion,(p.entregados||0)+(p.devueltos||0))+'</td></tr>';
-    }).join(''):'<tr><td colspan="8" class="vacio">Sin pedidos de Dropi en este país para ese rango.</td></tr>';
-    tb.innerHTML=filas.length?filas.map(function(f){
-      var cerr=(f.entregados||0)+(f.devueltos||0);
-      return '<tr><td><b>'+_fasEsc(f.producto)+'</b></td><td>'+_fasEsc(pais?f.pais:(f.paises||''))+'</td><td>'+_efN(f.pedidos)+'</td><td>'+_efN(f.entregados)+'</td><td>'+_efN(f.devueltos)+'</td><td>'+_efN(f.cancelados)+'</td><td>'+_efN(f.en_camino)+'</td><td><b>'+_efPct(f.pct_entrega)+'</b></td><td>'+_efSem(f.pct_devolucion,cerr)+'</td><td style="font-size:12px;color:var(--ink-2);max-width:360px">'+_fasEsc(f.motivos||'—')+'</td></tr>';
-    }).join(''):'<tr><td colspan="10" class="vacio">Sin pedidos de Dropi en este país para ese rango.</td></tr>';
-    if(m) m.textContent='Últimos '+_efDias+' días por fecha de creación del pedido en Dropi · leído '+_fasCuando(j.generado)+(pais?' · solo '+pais:' · todos los países (elige un país a la izquierda para ver sus causales por separado)');
+    renderEfectividad();
   }catch(e){
-    tb.innerHTML='<tr><td colspan="10" class="vacio" style="color:#991b1b">Sin dato: no se pudo leer /efectividad-entrega ('+_fasEsc(e&&e.message||e)+').</td></tr>';
-    if(tp) tp.innerHTML='<tr><td colspan="8" class="vacio" style="color:#991b1b">Sin dato.</td></tr>';
+    k.innerHTML='<div class="vacio" style="padding:10px 0;color:#991b1b">Sin dato: no se pudo leer /efectividad-entrega ('+_fasEsc(e&&e.message||e)+').</div>';
+    ['efTabla','efPaises'].forEach(function(id){ var t=document.getElementById(id); if(t) t.innerHTML='<tr><td colspan="10" class="vacio" style="color:#991b1b">Sin dato.</td></tr>'; });
   }
+}
+function renderEfectividad(){
+  var j=_efDatos; if(!j) return;
+  var pais=_efPais==='todos'?null:_efPais;
+  var pp=j.por_pais||[], byP={}; pp.forEach(function(p){ byP[p.pais]=p; });
+  if(pais&&!byP[pais]){ /* el país elegido a la izquierda no tiene pedidos en Dropi (Colombia) → se muestra todo */ }
+  /* ---- subpestañas por país ---- */
+  var tabs=document.getElementById('efTabs');
+  if(tabs) tabs.innerHTML=EF_PAISES.filter(function(x){ return x[0]==='todos'||byP[x[0]]; }).map(function(x){
+    var n=x[0]==='todos'?pp.reduce(function(a,p){ return a+Number(p.pedidos||0); },0):Number(byP[x[0]].pedidos||0);
+    return '<button type="button" class="minitab'+(_efPais===x[0]?' act':'')+'" onclick="efPais(\''+x[0]+'\')">'+(x[0]!=='todos'&&typeof FLAG!=='undefined'&&FLAG[x[0]]?'<span class="flag '+FLAG[x[0]]+'"></span>':'')+_fasEsc(x[1])+' <i>'+_efN(n)+'</i></button>';
+  }).join('');
+  /* ---- totales del país (o de todos) ---- */
+  var tot={pedidos:0,entregados:0,devueltos:0,cancelados:0,en_camino:0};
+  pp.forEach(function(p){ if(pais&&p.pais!==pais) return; ['pedidos','entregados','devueltos','cancelados','en_camino'].forEach(function(c){ tot[c]+=Number(p[c]||0); }); });
+  var cerr=tot.entregados+tot.devueltos, pctE=cerr?100*tot.entregados/cerr:null, pctD=cerr?100*tot.devueltos/cerr:null, niv=_efNivel(pctD,cerr);
+  var filas=pais?(j.por_pais_producto||[]).filter(function(x){ return x.pais===pais; }):(j.por_producto||[]);
+  var conDatos=filas.filter(function(f){ return (Number(f.entregados)+Number(f.devueltos))>=20; });
+  var peor=conDatos.slice().sort(function(a,b){ return Number(b.pct_devolucion)-Number(a.pct_devolucion); })[0];
+  var mejor=conDatos.slice().sort(function(a,b){ return Number(a.pct_devolucion)-Number(b.pct_devolucion); })[0];
+  var k=document.getElementById('efKpis');
+  if(k) k.innerHTML=
+    '<div class="ef-kpi"><small>Pedidos en Dropi</small><b>'+_efN(tot.pedidos)+'</b><span>'+_efN(cerr)+' cerrados · '+_efN(tot.en_camino)+' en camino · '+_efN(tot.cancelados)+' cancelados</span>'+
+      '<div class="ef-bar"><i style="width:'+(tot.pedidos?100*tot.entregados/tot.pedidos:0)+'%;background:'+EF_COL.ent+'"></i><i style="width:'+(tot.pedidos?100*tot.devueltos/tot.pedidos:0)+'%;background:'+EF_COL.dev+'"></i><i style="width:'+(tot.pedidos?100*tot.en_camino/tot.pedidos:0)+'%;background:'+EF_COL.cam+'"></i></div></div>'+
+    '<div class="ef-kpi"><small>Efectividad de entrega</small><b style="color:'+EF_COL.ent+'">'+_efPct(pctE)+'</b><span>'+_efN(tot.entregados)+' entregados de '+_efN(cerr)+' cerrados</span></div>'+
+    '<div class="ef-kpi"><small>Devolución</small><b style="color:'+_efColNivel(niv)+'">'+_efPct(pctD)+'</b><span>'+_efN(tot.devueltos)+' devueltos · '+(niv==='ROJA'?'por encima del 30 %':(niv==='AMAR'?'entre 20 y 30 %':(niv==='OK'?'por debajo del 20 %':'pocos pedidos cerrados')))+'</span></div>'+
+    '<div class="ef-kpi"><small>En camino</small><b style="color:'+EF_COL.cam+'">'+_efN(tot.en_camino)+'</b><span>'+(tot.pedidos?Math.round(100*tot.en_camino/tot.pedidos):0)+' % de los pedidos todavía sin cerrar</span></div>'+
+    '<div class="ef-kpi"><small>Peor producto</small><b style="font-size:17px;color:'+EF_COL.dev+'">'+(peor?_fasEsc(peor.producto):'—')+'</b><span>'+(peor?_efPct(peor.pct_devolucion)+' de devolución · '+_efN(Number(peor.entregados)+Number(peor.devueltos))+' cerrados':'ningún producto con 20 cerrados')+'</span></div>'+
+    '<div class="ef-kpi"><small>Mejor producto</small><b style="font-size:17px;color:'+EF_COL.ent+'">'+(mejor?_fasEsc(mejor.producto):'—')+'</b><span>'+(mejor?_efPct(mejor.pct_entrega)+' de entrega · '+_efN(Number(mejor.entregados)+Number(mejor.devueltos))+' cerrados':'')+'</span></div>';
+  var m=document.getElementById('efMarca');
+  if(m) m.textContent=EF_NOM[_efPais]+' · últimos '+_efDias+' días por fecha de creación del pedido en Dropi · leído '+_fasCuando(j.generado)+' · % calculados solo sobre pedidos cerrados (entregados + devueltos)';
+  /* ---- gráfico 1: entrega por producto (barras apiladas al 100 %) ---- */
+  var top=filas.filter(function(f){ return (Number(f.entregados)+Number(f.devueltos))>=5; }).slice(0,14);
+  var s1=document.getElementById('efSub1'); if(s1) s1.textContent=top.length?('% sobre pedidos cerrados · '+top.length+' productos con 5 o más cerrados · a la derecha, cuántos cerró cada uno'):'';
+  if(!top.length) _efVacio('efChProd','Sin productos con pedidos cerrados en este rango.');
+  else{
+    var inv=top.slice().reverse(), surf=_efSurf();
+    _efChart('efChProd',{
+      tooltip:{trigger:'axis',axisPointer:{type:'shadow'},formatter:function(ps){ var f=inv[ps[0].dataIndex]; return '<b>'+_fasEsc(f.producto)+'</b><br>Entregados: '+_efN(f.entregados)+' ('+_efPct(f.pct_entrega)+')<br>Devueltos: '+_efN(f.devueltos)+' ('+_efPct(f.pct_devolucion)+')<br>En camino: '+_efN(f.en_camino)+' · Cancelados: '+_efN(f.cancelados); }},
+      legend:{bottom:0,itemWidth:10,itemHeight:10,textStyle:{color:_colEje(),fontSize:11},data:['Entregados','Devueltos']},
+      grid:{left:4,right:64,top:4,bottom:30,containLabel:true},
+      xAxis:{type:'value',max:100,axisLabel:{fontSize:10,color:_colEje(),formatter:'{value} %'},splitLine:{lineStyle:{color:_efGrid()}}},
+      yAxis:{type:'category',data:inv.map(function(f){ return f.producto; }),axisLabel:{fontSize:11,color:_colEjeY(),width:150,overflow:'truncate'},axisTick:{show:false},axisLine:{show:false}},
+      series:[
+        {name:'Entregados',type:'bar',stack:'p',barWidth:'62%',data:inv.map(function(f){ return Number(f.pct_entrega)||0; }),itemStyle:{color:EF_COL.ent,borderColor:surf,borderWidth:1,borderRadius:[4,0,0,4]},label:{show:true,position:'insideLeft',distance:6,color:'#fff',fontSize:10.5,fontWeight:'bold',formatter:function(p){ return p.value>=14?Math.round(p.value)+' %':''; }}},
+        {name:'Devueltos',type:'bar',stack:'p',data:inv.map(function(f){ return Number(f.pct_devolucion)||0; }),itemStyle:{color:EF_COL.dev,borderColor:surf,borderWidth:1,borderRadius:[0,4,4,0]},label:{show:true,position:'right',distance:6,color:_colEje(),fontSize:10.5,formatter:function(p){ var f=inv[p.dataIndex]; return Math.round(p.value)+' % · '+_efN(Number(f.entregados)+Number(f.devueltos)); }}}
+      ]
+    },Math.max(220,top.length*30+56));
+  }
+  /* ---- gráfico 2: causales (país elegido) o comparativo de países (Todos) ---- */
+  var t2=document.getElementById('efTit2'), s2=document.getElementById('efSub2'), nota=document.getElementById('efCausNota');
+  if(!pais){
+    if(t2) t2.innerHTML='&#127758; Devolución por país'; if(s2) s2.textContent='% sobre cerrados · a la derecha, cuántos cerró cada país'; if(nota) nota.textContent='Toca un país arriba para ver sus causales.';
+    var ps=pp.filter(function(p){ return (Number(p.entregados)+Number(p.devueltos))>0; }).sort(function(a,b){ return Number(a.pct_devolucion)-Number(b.pct_devolucion); });
+    if(!ps.length) _efVacio('efChCaus','Sin pedidos cerrados.');
+    else _efChart('efChCaus',{
+      tooltip:{trigger:'axis',axisPointer:{type:'shadow'},formatter:function(q){ var p=ps[q[0].dataIndex]; return '<b>'+_fasEsc(EF_NOM[p.pais]||p.pais)+'</b><br>Entregados: '+_efN(p.entregados)+' ('+_efPct(p.pct_entrega)+')<br>Devueltos: '+_efN(p.devueltos)+' ('+_efPct(p.pct_devolucion)+')<br>En camino: '+_efN(p.en_camino); }},
+      grid:{left:4,right:70,top:4,bottom:8,containLabel:true},
+      xAxis:{type:'value',max:function(v){ return Math.max(40,Math.ceil(v.max/10)*10); },axisLabel:{fontSize:10,color:_colEje(),formatter:'{value} %'},splitLine:{lineStyle:{color:_efGrid()}}},
+      yAxis:{type:'category',data:ps.map(function(p){ return EF_NOM[p.pais]||p.pais; }),axisLabel:{fontSize:11,color:_colEjeY()},axisTick:{show:false},axisLine:{show:false}},
+      series:[{type:'bar',barWidth:'58%',data:ps.map(function(p){ var c=Number(p.entregados)+Number(p.devueltos); return {value:Number(p.pct_devolucion)||0,itemStyle:{color:_efColNivel(_efNivel(p.pct_devolucion,c)),borderRadius:[0,4,4,0]}}; }),label:{show:true,position:'right',distance:6,color:_colEje(),fontSize:10.5,formatter:function(q){ var p=ps[q.dataIndex]; return Math.round(q.value)+' % · '+_efN(Number(p.entregados)+Number(p.devueltos)); }}}]
+    },Math.max(200,ps.length*34+40));
+  }else{
+    var fuente=_efProd?filas.find(function(f){ return f.producto===_efProd; }):byP[pais];
+    var caus=(fuente&&fuente.causales)||[], totDev=Number(fuente&&fuente.devueltos||0), sumC=caus.reduce(function(a,c){ return a+Number(c.n); },0);
+    if(t2) t2.innerHTML='&#128269; Causales de devolución'+(_efProd?' · '+_fasEsc(_efProd):'');
+    if(s2) s2.textContent=_efProd?'solo este producto · toca otra vez la fila para volver al país':(EF_NOM[pais]+' · todos los productos');
+    if(EF_EU[pais]){ _efVacio('efChCaus','Dropi PRO no entrega la causal de cada devolución: aquí solo se ve el estado (rehusado o rechazado).'); if(nota) nota.textContent=''; }
+    else if(!caus.length){ _efVacio('efChCaus','Sin devoluciones con causal en este rango.'); if(nota) nota.textContent=''; }
+    else{
+      var cs=caus.slice().reverse();
+      _efChart('efChCaus',{
+        tooltip:{trigger:'axis',axisPointer:{type:'shadow'},formatter:function(q){ var c=cs[q[0].dataIndex]; return '<b>'+_fasEsc(c.motivo)+'</b><br>'+_efN(c.n)+' devoluciones · '+(totDev?Math.round(100*c.n/totDev):0)+' % de las devueltas'; }},
+        grid:{left:4,right:56,top:4,bottom:8,containLabel:true},
+        xAxis:{type:'value',axisLabel:{show:false},splitLine:{show:false},axisLine:{show:false}},
+        yAxis:{type:'category',data:cs.map(function(c){ return String(c.motivo).charAt(0)+String(c.motivo).slice(1).toLowerCase(); }),axisLabel:{fontSize:11,color:_colEjeY(),width:170,overflow:'truncate'},axisTick:{show:false},axisLine:{show:false}},
+        series:[{type:'bar',barWidth:'58%',data:cs.map(function(c){ return Number(c.n); }),itemStyle:{color:EF_COL.dev,borderRadius:[0,4,4,0]},label:{show:true,position:'right',distance:6,color:_colEje(),fontSize:10.5,fontWeight:'bold',formatter:function(q){ return _efN(q.value)+' · '+(totDev?Math.round(100*q.value/totDev):0)+' %'; }}}]
+      },Math.max(200,cs.length*34+40));
+      if(nota) nota.textContent=_efN(totDev)+' devoluciones en total; '+_efN(sumC)+' con causal escrita por la transportadora'+(totDev>sumC?' · '+_efN(totDev-sumC)+' sin causal':'')+'.';
+    }
+  }
+  /* ---- gráfico 3: semana a semana (barras apiladas, una sola escala: pedidos) ---- */
+  var sem=(j.por_semana||[]).filter(function(s){ return s.pais===(pais||'todos'); }).sort(function(a,b){ return a.semana<b.semana?-1:1; });
+  if(!sem.length) _efVacio('efChSem','Sin pedidos en este rango.');
+  else{
+    var lbl=sem.map(function(s){ var d=new Date(s.semana+'T12:00:00'); return isNaN(d)?s.semana:d.toLocaleDateString('es-CO',{day:'2-digit',month:'short'}); }), surf3=_efSurf();
+    _efChart('efChSem',{
+      tooltip:{trigger:'axis',axisPointer:{type:'shadow'},formatter:function(ps){ var s=sem[ps[0].dataIndex], c=Number(s.entregados)+Number(s.devueltos); return '<b>Semana del '+lbl[ps[0].dataIndex]+'</b><br>Pedidos: '+_efN(s.pedidos)+'<br>Entregados: '+_efN(s.entregados)+' · Devueltos: '+_efN(s.devueltos)+(c?' → '+Math.round(100*s.devueltos/c)+' % de devolución':'')+'<br>En camino: '+_efN(s.en_camino)+' · Cancelados: '+_efN(s.cancelados); }},
+      legend:{bottom:0,itemWidth:10,itemHeight:10,textStyle:{color:_colEje(),fontSize:11},data:['Entregados','Devueltos','En camino']},
+      grid:{left:4,right:12,top:26,bottom:30,containLabel:true},
+      xAxis:{type:'category',data:lbl,axisLabel:{fontSize:10,color:_colEje(),interval:sem.length>20?Math.ceil(sem.length/14)-1:0},axisTick:{show:false}},
+      yAxis:{type:'value',axisLabel:{fontSize:10,color:_colEje()},splitLine:{lineStyle:{color:_efGrid()}}},
+      series:[
+        {name:'Entregados',type:'bar',stack:'s',barWidth:'60%',data:sem.map(function(s){ return Number(s.entregados); }),itemStyle:{color:EF_COL.ent,borderColor:surf3,borderWidth:1}},
+        {name:'Devueltos',type:'bar',stack:'s',data:sem.map(function(s){ return Number(s.devueltos); }),itemStyle:{color:EF_COL.dev,borderColor:surf3,borderWidth:1}},
+        {name:'En camino',type:'bar',stack:'s',data:sem.map(function(s){ return Number(s.en_camino); }),itemStyle:{color:EF_COL.cam,borderColor:surf3,borderWidth:1,borderRadius:[4,4,0,0]},label:{show:true,position:'top',distance:4,color:_colEje(),fontSize:10,fontWeight:'bold',formatter:function(q){ var s=sem[q.dataIndex], c=Number(s.entregados)+Number(s.devueltos); return c>=10?Math.round(100*s.devueltos/c)+' %':''; }}}
+      ]
+    },250);
+  }
+  /* ---- tablas ---- */
+  var tb=document.getElementById('efTabla');
+  if(tb) tb.innerHTML=filas.length?filas.map(function(f){
+    var c=(Number(f.entregados)||0)+(Number(f.devueltos)||0);
+    return '<tr class="'+(_efProd===f.producto?'sel':'')+'" onclick="efProd(\''+_fasEsc(f.producto).replace(/'/g,'&#39;')+'\')"><td><b>'+_fasEsc(f.producto)+'</b></td><td>'+_fasEsc(pais?(EF_NOM[f.pais]||f.pais):(f.paises||''))+'</td><td>'+_efN(f.pedidos)+'</td><td>'+_efN(f.entregados)+'</td><td>'+_efN(f.devueltos)+'</td><td>'+_efN(f.cancelados)+'</td><td>'+_efN(f.en_camino)+'</td><td><b>'+_efPct(f.pct_entrega)+'</b></td><td>'+_efSem(f.pct_devolucion,c)+'</td><td style="font-size:12px;color:var(--ink-2);max-width:360px">'+_fasEsc(f.motivos||'—')+'</td></tr>';
+  }).join(''):'<tr><td colspan="10" class="vacio">Sin pedidos de Dropi en este país para ese rango.</td></tr>';
+  var tp=document.getElementById('efPaises'), pan=document.getElementById('efPanelPaises');
+  if(pan) pan.style.display=pais?'none':'';
+  if(tp) tp.innerHTML=pp.length?pp.map(function(p){
+    return '<tr style="cursor:pointer" onclick="efPais(\''+p.pais+'\')"><td><b>'+_fasEsc(EF_NOM[p.pais]||p.pais)+'</b></td><td>'+_efN(p.pedidos)+'</td><td>'+_efN(p.entregados)+'</td><td>'+_efN(p.devueltos)+'</td><td>'+_efN(p.cancelados)+'</td><td>'+_efN(p.en_camino)+'</td><td><b>'+_efPct(p.pct_entrega)+'</b></td><td>'+_efSem(p.pct_devolucion,(Number(p.entregados)||0)+(Number(p.devueltos)||0))+'</td></tr>';
+  }).join(''):'<tr><td colspan="8" class="vacio">Sin pedidos de Dropi en ese rango.</td></tr>';
 }
 /* badge al abrir el panel + ?vista=fases desde el aviso del celular */
 document.addEventListener('DOMContentLoaded',function(){

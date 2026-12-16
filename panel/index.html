@@ -1323,26 +1323,64 @@ body:not([data-pais="CL"]) :is(#badgeCancelar,#badgeNovedades,#badgeListanegra,#
 
     <!-- 16-12 James "ahora la pestaña de efectividad… por producto": entregas y devoluciones reales de Dropi por producto y país. Lo sirve n8n (GET /efectividad-entrega). Solo lee. -->
     <div class="content view" id="view-efectividad">
+      <style>
+        .ef-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(172px,1fr));gap:12px;padding:4px 16px 16px}
+        .ef-kpi{background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:14px 16px;min-width:0}
+        .ef-kpi small{display:block;font-size:11px;font-weight:700;color:var(--ink-3);text-transform:uppercase;letter-spacing:.04em}
+        .ef-kpi b{display:block;font-size:27px;font-weight:800;color:var(--ink);margin:5px 0 3px;line-height:1.05;font-variant-numeric:tabular-nums}
+        .ef-kpi span{font-size:12px;color:var(--ink-2);display:block;line-height:1.35}
+        .ef-kpi .ef-bar{height:6px;border-radius:6px;background:var(--border);overflow:hidden;margin-top:9px;display:flex}
+        .ef-kpi .ef-bar i{display:block;height:100%}
+        .ef-grid{display:grid;grid-template-columns:3fr 2fr;gap:16px;margin-bottom:16px}
+        @media(max-width:980px){.ef-grid{grid-template-columns:1fr}}
+        .ef-ch{width:100%;height:290px;padding:4px 10px 10px;box-sizing:border-box}
+        .ef-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:0 16px 12px}
+        .ef-tabs .minitab i{font-style:normal;font-size:11px;font-weight:800;padding:1px 7px;border-radius:999px;background:var(--border-2);color:var(--ink-2)}
+        .ef-tabs .minitab.act i{background:rgba(255,255,255,.22);color:#fff}
+        #efTabla tr{cursor:pointer}
+        #efTabla tr.sel td{background:var(--brand-tint)}
+        .ef-pct{display:inline-block;min-width:54px;text-align:center;border-radius:6px;font-size:12px;font-weight:800;padding:3px 8px}
+      </style>
       <div class="panel" style="margin-bottom:16px">
-        <div class="tbl-head">
-          <h2>&#128230; Efectividad de entrega por producto</h2>
-          <div id="efSeg" style="margin-left:auto;display:flex;gap:6px">
-            <button type="button" data-d="30" onclick="efDias(30)" style="font-size:12.5px;padding:8px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);color:var(--ink-2);cursor:pointer">30 d&iacute;as</button>
-            <button type="button" data-d="60" onclick="efDias(60)" style="font-size:12.5px;padding:8px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);color:var(--ink-2);cursor:pointer">60 d&iacute;as</button>
-            <button type="button" data-d="90" onclick="efDias(90)" style="font-size:12.5px;padding:8px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);color:var(--ink-2);cursor:pointer">90 d&iacute;as</button>
-            <button type="button" data-d="365" onclick="efDias(365)" style="font-size:12.5px;padding:8px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);color:var(--ink-2);cursor:pointer">1 a&ntilde;o</button>
-            <button type="button" onclick="cargarEfectividad()" style="font-size:12.5px;padding:8px 14px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);color:var(--ink-2);cursor:pointer">Actualizar</button>
+        <div class="tbl-head" style="flex-wrap:wrap;gap:8px">
+          <h2>&#128230; Efectividad de entrega</h2>
+          <div id="efSeg" style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="minitab" data-d="30" onclick="efDias(30)">30 d&iacute;as</button>
+            <button type="button" class="minitab" data-d="60" onclick="efDias(60)">60 d&iacute;as</button>
+            <button type="button" class="minitab" data-d="90" onclick="efDias(90)">90 d&iacute;as</button>
+            <button type="button" class="minitab" data-d="365" onclick="efDias(365)">1 a&ntilde;o</button>
+            <button type="button" class="minitab" onclick="cargarEfectividad(true)" title="Vuelve a leer Dropi">&#8635;</button>
           </div>
         </div>
-        <div id="efMarca" style="font-size:12px;color:#8a93a0;padding:0 16px 8px"></div>
+        <div id="efTabs" class="ef-tabs"></div>
+        <div id="efKpis" class="ef-kpis"><div class="vacio" style="padding:10px 0">Cargando&hellip;</div></div>
+        <div id="efMarca" style="font-size:12px;color:#8a93a0;padding:0 16px 12px"></div>
+      </div>
+      <div class="ef-grid">
+        <div class="panel">
+          <div class="tbl-head"><h2>&#128202; Entrega por producto</h2><span id="efSub1" style="font-size:12px;color:#8a93a0">% sobre pedidos cerrados &middot; verde entregados, rojo devueltos</span></div>
+          <div id="efChProd" class="ef-ch"></div>
+        </div>
+        <div class="panel">
+          <div class="tbl-head"><h2 id="efTit2">&#128269; Causales de devoluci&oacute;n</h2><span id="efSub2" style="font-size:12px;color:#8a93a0"></span></div>
+          <div id="efChCaus" class="ef-ch"></div>
+          <div id="efCausNota" style="font-size:12px;color:#8a93a0;padding:0 16px 12px"></div>
+        </div>
+      </div>
+      <div class="panel" style="margin-bottom:16px">
+        <div class="tbl-head"><h2>&#128197; Semana a semana</h2><span id="efSub3" style="font-size:12px;color:#8a93a0">pedidos por semana de creaci&oacute;n &middot; encima de cada barra, el % de devoluci&oacute;n de esa semana &middot; las &uacute;ltimas semanas tienen muchos pedidos todav&iacute;a en camino</span></div>
+        <div id="efChSem" class="ef-ch" style="height:250px"></div>
+      </div>
+      <div class="panel" style="margin-bottom:16px">
+        <div class="tbl-head"><h2>&#128203; Detalle por producto</h2><span style="font-size:12px;color:#8a93a0">toca un producto para ver solo sus causales en el gr&aacute;fico de arriba</span></div>
         <div class="tbl-wrap">
           <table style="min-width:1120px"><thead><tr><th>Producto</th><th>Pa&iacute;s</th><th>Pedidos</th><th>Entregados</th><th>Devueltos</th><th>Cancelados</th><th>En camino</th><th>% entrega</th><th>% devoluci&oacute;n</th><th>Causales de devoluci&oacute;n (Dropi)</th></tr></thead>
           <tbody id="efTabla"><tr><td colspan="10" class="vacio">Cargando&hellip;</td></tr></tbody></table>
         </div>
         <div style="font-size:12px;color:#8a93a0;padding:8px 16px 12px">Fuente: pedidos reales de Dropi (Chile, M&eacute;xico, Guatemala) y Dropi PRO (Espa&ntilde;a, Portugal, Ruman&iacute;a, Polonia), por fecha de creaci&oacute;n del pedido. Entregado = estado final ENTREGADO; devuelto = devoluci&oacute;n, rehusado o rechazado; cancelado aparte; todo lo dem&aacute;s va "en camino" y no entra en los porcentajes. Las causales son el motivo de devoluci&oacute;n que la transportadora deja en Dropi (Dropi PRO no lo trae). Rojo = 30 % o m&aacute;s de devoluci&oacute;n &middot; &aacute;mbar = 20 a 30 % &middot; "pocos" = menos de 10 pedidos cerrados, todav&iacute;a no dice nada.</div>
       </div>
-      <div class="panel">
-        <div class="tbl-head"><h2>&#127758; Por pa&iacute;s</h2></div>
+      <div class="panel" id="efPanelPaises">
+        <div class="tbl-head"><h2>&#127758; Comparativo por pa&iacute;s</h2></div>
         <div class="tbl-wrap">
           <table style="min-width:680px"><thead><tr><th>Pa&iacute;s</th><th>Pedidos</th><th>Entregados</th><th>Devueltos</th><th>Cancelados</th><th>En camino</th><th>% entrega</th><th>% devoluci&oacute;n</th></tr></thead>
           <tbody id="efPaises"><tr><td colspan="8" class="vacio">Cargando&hellip;</td></tr></tbody></table>
@@ -1758,7 +1796,7 @@ body:not([data-pais="CL"]) :is(#badgeCancelar,#badgeNovedades,#badgeListanegra,#
      apagado. Para devolverlo: recuperar este bloque del commit anterior y activar el flujo. -->
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
-<script src="app.js?v=396"></script>
+<script src="app.js?v=397"></script>
 <script src="ganancia.js?v=135"></script>
 </body>
 </html>
