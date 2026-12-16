@@ -2273,10 +2273,17 @@ function relojEspera(){
   });
 }
 setInterval(relojEspera,20000);
+/* 15-12 James "¿por qué no aparece su nota?": la razón por la que se retuvo una venta (RETENIDA / CANCELADA / DESCARTADA,
+   anotada en la nota) se ve también cuando el revisor la dejó en verde. */
+function motivoNota(x){
+  const p=String(x.nota||'').split(' · ').filter(s=>/^(RETENIDA|CANCELADA|DESCARTADA)/.test(s.trim()));
+  if(!p.length) return '';
+  return '<small style="display:block;color:#b45309;font-weight:800;white-space:normal;line-height:1.3;margin-top:2px">⚠ '+esc(p.join(' · '))+'</small>';
+}
 function motivoRev(x){
   const r=REV[x.nivel];
-  if(!r||x.nivel==='VERDE'||!x.revision||x.revision==='sin problemas') return '';
-  return '<small style="display:block;color:'+r.txt+';font-weight:700;white-space:normal;line-height:1.3;margin-top:2px">'+esc(x.revision)+'</small>';
+  if(!r||x.nivel==='VERDE'||!x.revision||x.revision==='sin problemas') return motivoNota(x);
+  return '<small style="display:block;color:'+r.txt+';font-weight:700;white-space:normal;line-height:1.3;margin-top:2px">'+esc(x.revision)+'</small>'+motivoNota(x);
 }
 /* el mismo veredicto, en grande, dentro del detalle del cliente */
 /* "Pendiente" tapaba los rechazos: Natalia decia Pendiente cuando Dropi la habia
