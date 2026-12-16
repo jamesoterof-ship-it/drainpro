@@ -815,6 +815,9 @@ const mapPedido=r=>({fecha:r.fecha||'',cli:r.nombre||'—',tel:soloNum((r.indica
     prod:r.producto,prodCorto:nombreCortoProd(r.producto),color:r.color||'#c9a227',pagina:r.pagina,dir:r.direccion||'—',ref:r.referencia||'',comuna:r.comuna||'—',
     region:r.region||'—',correo:r.correo||'',cant:numero(r.cantidad)||1,totalNum:numero(r.total),
     total:fmtCLP(numero(r.total)),conf:String(r.confirmado||'').toUpperCase()==='SI',
+    /* 16-12 James ("¿cómo confirmamos la venta si rechaza el número?"): SI = Meta rechazó la plantilla de confirmación
+       (131026, número sin WhatsApp). Sale en la pestaña "Esperando confirmación" para distinguir "no respondió" de "no le llegó". */
+    waRech:String(r.wa_rechazado||'').toUpperCase()==='SI',
     dropi:String(r.dropi||'').toUpperCase()==='ENVIADO',fila:r.fila,orden:Number(r.creado_ms)||fechaChile(r.fecha,''),   /* 02-10: instante real, no la hora de Chile leída en Bogotá */
     /* el estado tal cual viene ("Nueva", "ABONO PENDIENTE", "MONTADA DROPI #7820845"):
        de aqui salen el numero de Dropi y el abono pendiente en la vista de Camila */
@@ -2369,9 +2372,16 @@ function renderAprobar(){
   const sieteDias=Date.now()-7*864e5;
   const items=[];
   /* 04-10 pago anticipado: el que eligio pagar ahora y todavia no paga sale como 'Esperando el pago' (no se aprueba) */
-  (pedidosWeb||[]).concat(window.pedEsperaPago||[]).forEach(o=>{ var _espPago=/pago\s*pendiente/i.test(String(o.estado||'')); if(!o.conf && !_espPago) return; const k=keyPag(o);
+  (pedidosWeb||[]).concat(window.pedEsperaPago||[]).forEach(o=>{ var _espPago=/pago\s*pendiente/i.test(String(o.estado||''));
+    /* 16-12 James ("a mí me aparece en el panel cuando ya el cliente confirmó… ¿qué estás planteando?"): las ventas de página
+       SIN confirmar antes se descartaban aquí y no salían en ninguna pestaña (239 en 30 días, 43 con número sin WhatsApp).
+       Ahora van a la pestaña "Esperando confirmación" (como en los demás países), 7 días atrás, sin botón de aprobar. */
+    var _espConf=!o.conf && !_espPago;
+    if(_espConf && (o.dropi || /ELIMINAD|CANCELAD|DUPLICAD/i.test(String(o.estado||'')) || (o.creadoMs||0) < sieteDias)) return;
+    const k=keyPag(o);
     items.push({k,raw:o,canal:'Página',pago:String(o.nota||''),cli:o.cli,tel:o.tel,fecha:o.fecha,prod:o.prod,color:o.color,comuna:o.comuna,cant:o.cant,total:cobroCLP(o,o.total),orden:o.orden,revision:o.revision||'',nivel:o.nivel||'',creadoMs:o.creadoMs||0,abono:!!(o.abono||/abono pendiente/i.test(String(o.estado||''))),
-      st:_espPago?'esperapago':(o.dropi?'montado':(esAprobado(k)?'aprobado':(esRechazado(k)?'rechazado':'pendiente')))});
+      waRech:!!o.waRech,
+      st:_espPago?'esperapago':(_espConf?'esperaconf':(o.dropi?'montado':(esAprobado(k)?'aprobado':(esRechazado(k)?'rechazado':'pendiente'))))});
   });
   /* 27-10 James: 'un cliente paga y se olvida, eso no puede pasar jamás'. Carmela #4140 pagó el anticipo el 11-10 y estuvo 16 días
      invisible porque lo no montado solo se miraba 7 días atrás. Con PAGO RECIBIDO (anticipo pagado o PayPal verificado) o TRABADA,
@@ -2441,6 +2451,10 @@ function renderAprobar(){
   const nTrab=items.filter(x=>x.trab).length;
   const btr=document.getElementById('numTrab');
   if(btr){ btr.style.display=nTrab?'':'none'; btr.textContent=nTrab; }
+  /* 16-12: ventas de página sin confirmar; el número rojo son las que ni siquiera recibieron la plantilla (número sin WhatsApp) */
+  const nConf=items.filter(x=>x.st==='esperaconf').length, nConfRech=items.filter(x=>x.st==='esperaconf'&&x.waRech).length;
+  const bcf=document.getElementById('numConf');
+  if(bcf){ bcf.style.display=nConf?'':'none'; bcf.textContent=nConf+(nConfRech?' · '+nConfRech+' sin WhatsApp':''); bcf.style.background=nConfRech?'#b91c1c':'#d97706'; }
   const nPend=items.filter(x=>x.st==='pendiente' && !x.prog && !x.dud).length;
   const bg=document.getElementById('badgeAprobar');
   if(bg){ bg.style.display=(nPend&&!esEU()&&fPais!=='CO'&&fPais!=='RO'&&fPais!=='MX'&&fPais!=='PL'&&fPais!=='GT')?'':'none'; bg.textContent=nPend; }   /* 28-10: en México no sale el contador de Chile */
@@ -2457,7 +2471,7 @@ function renderAprobar(){
   var pnCL=document.getElementById('pnNumCL'); if(pnCL) pnCL.textContent=nRojo||'';
   var pvCL=document.getElementById('pnVerdeCL'); if(pvCL) pvCL.textContent=nVerde||'';
   window._nPendCL=nPend; var pcl=document.getElementById('pendCL'); if(pcl) pcl.textContent=nPend; /* 21-10: el aviso de Chile en Resumen */
-  agRiesgoCalc(items);
+  agRiesgoCalc(items.filter(x=>x.st!=='esperaconf'));   /* 16-12: lo que espera confirmación no cuenta como pendiente de riesgo */
   /* LO MAS NUEVO ARRIBA, lo mas viejo abajo. Sin excepciones y sin separar por
      estado: la lista se lee como llegan las ventas.
      Antes los pendientes subian y entre ellos mandaba la antiguedad, para que una
@@ -2468,6 +2482,7 @@ function renderAprobar(){
      crea en Dropi (pasa a montado y se va sola). Antes se iba de la lista en el acto y quedaba invisible hasta Trabadas (80 min). */
   if(fAprob==='pend')  arr=arr.filter(x=>(x.st==='pendiente' || x.st==='aprobado') && !x.prog && !x.dud);
   if(fAprob==='pago')  arr=arr.filter(x=>x.st==='esperapago');
+  if(fAprob==='conf')  arr=arr.filter(x=>x.st==='esperaconf').sort((a,b)=>(b.waRech?1:0)-(a.waRech?1:0)||b.orden-a.orden);   /* 16-12: primero las que no recibieron la plantilla */
   if(fAprob==='dud')   arr=arr.filter(x=>x.dud);
   if(fAprob==='trab')  arr=arr.filter(x=>x.trab);
   if(fAprob==='prog'){ arr=arr.filter(x=>x.prog).sort((a,b)=>Date.parse(a.desde)-Date.parse(b.desde)); }
@@ -2475,7 +2490,7 @@ function renderAprobar(){
   pintarCanalAprob(arr);
   if(fCanalAprob!=='todos') arr=arr.filter(x=>canalGrupo(x)===fCanalAprob);
   window._aprobF=arr;
-  if(!arr.length){ tb.innerHTML='<tr><td colspan="8" class="vacio">'+(fAprob==='pend'?'Nada por aprobar. 🎉':(fAprob==='prog'?'Ninguna venta con fecha pedida por el cliente.':(fAprob==='dud'?'Ninguna venta dudosa.':(fAprob==='pago'?'Nadie esperando pagar con tarjeta.':(fAprob==='trab'?'Ninguna venta aprobada trabada. Todo lo aprobado ya salió a Dropi.':'Sin ventas recientes.')))))+'</td></tr>'; return; }
+  if(!arr.length){ tb.innerHTML='<tr><td colspan="8" class="vacio">'+(fAprob==='pend'?'Nada por aprobar. 🎉':(fAprob==='prog'?'Ninguna venta con fecha pedida por el cliente.':(fAprob==='dud'?'Ninguna venta dudosa.':(fAprob==='pago'?'Nadie esperando pagar con tarjeta.':(fAprob==='conf'?'Nadie esperando confirmar: todas las ventas de página de los últimos 7 días ya confirmaron.':(fAprob==='trab'?'Ninguna venta aprobada trabada. Todo lo aprobado ya salió a Dropi.':'Sin ventas recientes.'))))))+'</td></tr>'; return; }
   tb.innerHTML=arr.slice(0,100).map((x,i)=>`
     <tr onclick="verAprob(${i})"${x.abono?' style="background:#fdecea"':(REV[x.nivel]&&REV[x.nivel].fila?' style="background:'+REV[x.nivel].fila+'"':'')}>
       <td class="cli">${esc(x.cli)}${huellaBadge(x.tel)}${chipRev(x)}${pillPagoCL(x)}${x.abono?'<span style="display:inline-block;margin-left:6px;background:#c62828;color:#fff;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;vertical-align:middle">ANTICIPO SIN PAGAR</span>':''}${(x.zr&&x.zr.length)?'<span title="'+esc(x.zr.join(' · '))+'" style="display:inline-block;margin-left:6px;background:#b71c1c;color:#fff;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;vertical-align:middle">ZONA ROJA</span>':''}${x.prog?'<span style="display:inline-block;margin-left:6px;background:#d97706;color:#fff;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;vertical-align:middle">📅 '+esc(x.desde)+' · en '+x.diasFalta+' días</span>':''}${x.nota?'<span style="display:inline-block;margin-left:6px;background:#e8a800;color:#3d2c00;font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;vertical-align:middle">NOTA</span>':''}<small>${esc(x.fecha)} · +${x.tel}</small>${x.nota?'<small style="display:block;color:#8a6100;font-weight:700;white-space:normal;line-height:1.3;margin-top:2px">'+esc(x.nota)+'</small>':''}${(x.zr&&x.zr.length)?'<small style="display:block;color:#b71c1c;font-weight:700;white-space:normal;line-height:1.3;margin-top:2px">Zona roja · '+esc(x.zr.join(' · '))+' · revisar historial antes de aprobar</small>':''}${motivoRev(x)}</td>
@@ -2484,7 +2499,7 @@ function renderAprobar(){
       <td>${esc(x.comuna||'—')}</td>
       <td>${x.cant}</td>
       <td class="money">${x.total}</td>
-      <td class="cell-aprob" onclick="event.stopPropagation()">${x.trab?motivoTrab(x):''}${x.st==='esperapago'?'<span style="font-size:12px;color:#b45309;font-weight:700">Esperando el pago</span><div style="font-size:11px;color:var(--ink-3)">se aprueba cuando PayPal lo confirme</div>':celdaAprob(x.k, x.st==='montado'?'<span class="st st-ok"><i></i>Montado</span>':'', x.rid||'', x.faltaDir, x.vuelve, enRevisionInsp(x.nivel, x.creadoMs), !!x.dud, esperaCL(x), soltarIdCL(x))}</td>
+      <td class="cell-aprob" onclick="event.stopPropagation()">${x.trab?motivoTrab(x):''}${x.st==='esperaconf'?(x.waRech?'<span style="font-size:12px;color:#b91c1c;font-weight:800">La plantilla NO le llegó</span><div style="font-size:11px;color:#b91c1c;white-space:normal;line-height:1.3">número sin WhatsApp (131026): le sale SMS y correo con enlace para confirmar; si no responde, hay que llamarla</div>':'<span style="font-size:12px;color:#d97706;font-weight:700">Esperando confirmación</span><div style="font-size:11px;color:var(--ink-3);white-space:normal;line-height:1.3">la plantilla le llegó y todavía no aprieta Confirmar</div>'):x.st==='esperapago'?'<span style="font-size:12px;color:#b45309;font-weight:700">Esperando el pago</span><div style="font-size:11px;color:var(--ink-3)">se aprueba cuando PayPal lo confirme</div>':celdaAprob(x.k, x.st==='montado'?'<span class="st st-ok"><i></i>Montado</span>':'', x.rid||'', x.faltaDir, x.vuelve, enRevisionInsp(x.nivel, x.creadoMs), !!x.dud, esperaCL(x), soltarIdCL(x))}</td>
       <td onclick="event.stopPropagation()"><a class="qr" style="text-decoration:none;cursor:pointer" onclick="crmAbrir('${x.tel}')">WhatsApp</a></td>
     </tr>`).join('');
 }
