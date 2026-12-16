@@ -2607,6 +2607,7 @@ const TITULOS={
   radar:['Radar de productos','Lo que se está vendiendo en Dropi, medido por el inventario que se mueve'],
   fases:['Cierre por fases','Cada noche a las 21:00 se mide anuncio y página de cada campaña · tú respondes Sí o No · nada se cambia solo'],
   ia:['Costo de la IA','Tokens reales de cada bot, sumados por n8n cada 30 min desde las respuestas de Anthropic · precio de lista de Haiku 4.5 · solo los flujos cuyo nodo HTTP guarda la respuesta'],
+  efectividad:['Efectividad de entrega','Por producto y país, con los pedidos reales de Dropi: entregados, devueltos, en camino y las causales de devolución · % solo sobre pedidos cerrados'],
   calc:['Calculadora de combos','Costo y precio de venta por combo (1/2/3) en CLP · flete repartido'],
   aprobar:['Aprobación de ventas','Página + WhatsApp · solo lo que apruebes se monta en Dropi'],
   pedidos:['Pedidos de páginas','Shilajit y DRAINPRO · confirmación y estado Dropi'],
@@ -3249,6 +3250,7 @@ function mostrarVista(v){
   if(v==='radar') cargarRadar();
   if(v==='fases') cargarFases();
   if(v==='ia') cargarIA();
+  if(v==='efectividad') cargarEfectividad();
   if(v==='crm') cargarCrm();
   if(typeof cerrarDrawer==='function') cerrarDrawer();
   if(typeof volverLista==='function') volverLista();   // vuelve a la lista al cambiar de vista
@@ -3314,6 +3316,41 @@ async function cargarIA(){
   }catch(e){
     td.innerHTML='<tr><td colspan="3" class="vacio" style="color:#991b1b">Sin dato: no se pudo leer /ia-uso ('+_fasEsc(e&&e.message||e)+').</td></tr>';
     tf.innerHTML='<tr><td colspan="9" class="vacio" style="color:#991b1b">Sin dato.</td></tr>';
+  }
+}
+/* ===== 16-12 EFECTIVIDAD DE ENTREGA POR PRODUCTO (James: "ahora la pestaña de efectividad… por producto"): lee /efectividad-entrega
+   (flujo n8n "Panel · Efectividad de entrega por producto"), pedidos REALES de Dropi (CL/MX/GT) y Dropi PRO (ES/PT/RO/PL). Solo lee.
+   % de entrega y de devolución SOLO sobre pedidos cerrados (entregados + devueltos): lo que sigue en camino no se adivina. ===== */
+var _efDias=60, _efDatos=null;
+function _efN(n){ n=Number(n); return isFinite(n)?n.toLocaleString('es-CO'):'—'; }
+function _efPct(n){ return (n==null||n==='')?'—':(Number(n).toLocaleString('es-CO',{maximumFractionDigits:1})+' %'); }
+function _efSem(pd,cerr){
+  if(!cerr||cerr<10) return '<span class="fas-sem fas-POCO" title="menos de 10 pedidos cerrados: todavía no dice nada">pocos</span>';
+  var p=Number(pd), c=p>=30?'ROJA':(p>=20?'AMAR':'OK');
+  return '<span class="fas-sem fas-'+c+'">'+_efPct(pd)+'</span>';
+}
+function efDias(d){ _efDias=d; cargarEfectividad(); }
+async function cargarEfectividad(){
+  var tb=document.getElementById('efTabla'), tp=document.getElementById('efPaises'), m=document.getElementById('efMarca'); if(!tb) return;
+  document.querySelectorAll('#efSeg button').forEach(function(b){ var act=Number(b.dataset.d)===_efDias; b.style.background=act?'#0f172a':'var(--surface-2)'; b.style.color=act?'#fff':'var(--ink-2)'; });
+  tb.innerHTML='<tr><td colspan="10" class="vacio">Cargando…</td></tr>';
+  try{
+    var r=await fetch(BASE+'/efectividad-entrega?dias='+_efDias,{cache:'no-store'}); var j=await r.json();
+    if(Array.isArray(j)) j=j[0]||{}; if(j&&j.data) j=j.data; _efDatos=j;
+    var pais=(typeof fPais!=='undefined'&&fPais&&fPais!=='todos')?fPais:null;
+    var filas=pais?(j.por_pais_producto||[]).filter(function(x){ return x.pais===pais; }):(j.por_producto||[]);
+    var paises=(j.por_pais||[]).filter(function(x){ return !pais||x.pais===pais; });
+    if(tp) tp.innerHTML=paises.length?paises.map(function(p){
+      return '<tr><td><b>'+_fasEsc(p.pais)+'</b></td><td>'+_efN(p.pedidos)+'</td><td>'+_efN(p.entregados)+'</td><td>'+_efN(p.devueltos)+'</td><td>'+_efN(p.cancelados)+'</td><td>'+_efN(p.en_camino)+'</td><td><b>'+_efPct(p.pct_entrega)+'</b></td><td>'+_efSem(p.pct_devolucion,(p.entregados||0)+(p.devueltos||0))+'</td></tr>';
+    }).join(''):'<tr><td colspan="8" class="vacio">Sin pedidos de Dropi en este país para ese rango.</td></tr>';
+    tb.innerHTML=filas.length?filas.map(function(f){
+      var cerr=(f.entregados||0)+(f.devueltos||0);
+      return '<tr><td><b>'+_fasEsc(f.producto)+'</b></td><td>'+_fasEsc(pais?f.pais:(f.paises||''))+'</td><td>'+_efN(f.pedidos)+'</td><td>'+_efN(f.entregados)+'</td><td>'+_efN(f.devueltos)+'</td><td>'+_efN(f.cancelados)+'</td><td>'+_efN(f.en_camino)+'</td><td><b>'+_efPct(f.pct_entrega)+'</b></td><td>'+_efSem(f.pct_devolucion,cerr)+'</td><td style="font-size:12px;color:var(--ink-2);max-width:360px">'+_fasEsc(f.motivos||'—')+'</td></tr>';
+    }).join(''):'<tr><td colspan="10" class="vacio">Sin pedidos de Dropi en este país para ese rango.</td></tr>';
+    if(m) m.textContent='Últimos '+_efDias+' días por fecha de creación del pedido en Dropi · leído '+_fasCuando(j.generado)+(pais?' · solo '+pais:' · todos los países (elige un país a la izquierda para ver sus causales por separado)');
+  }catch(e){
+    tb.innerHTML='<tr><td colspan="10" class="vacio" style="color:#991b1b">Sin dato: no se pudo leer /efectividad-entrega ('+_fasEsc(e&&e.message||e)+').</td></tr>';
+    if(tp) tp.innerHTML='<tr><td colspan="8" class="vacio" style="color:#991b1b">Sin dato.</td></tr>';
   }
 }
 /* badge al abrir el panel + ?vista=fases desde el aviso del celular */
@@ -5209,7 +5246,7 @@ function irAprobarVerde(ev,p){ if(ev){ ev.stopPropagation(); ev.preventDefault()
 /* James 28-09 (2ª vuelta): "todo esto tiene que aparecer también en Colombia y en España y
    Portugal". Todas las secciones están en los tres países; cada una muestra SOLO lo de su
    país, y si un país todavía no tiene datos lo dice, nunca muestra los de Chile. */
-var MENU_PAIS={ radar:'todos,CL,ES,PT,CO,RO,MX,PL,GT', fases:'todos,CL,ES,PT,CO,RO,MX,PL,GT', ia:'todos,CL,ES,PT,CO,RO,MX,PL,GT', historico:'todos,CL,ES,PT,CO', config:'todos,CL,ES,PT,CO,RO,MX,PL,GT', resumen:'todos,CL,ES,PT,CO,RO,MX,PL,GT' };   /* 09-11: + Perú */   /* 28-10: México como Rumanía */
+var MENU_PAIS={ radar:'todos,CL,ES,PT,CO,RO,MX,PL,GT', fases:'todos,CL,ES,PT,CO,RO,MX,PL,GT', ia:'todos,CL,ES,PT,CO,RO,MX,PL,GT', efectividad:'todos,CL,ES,PT,CO,RO,MX,PL,GT', historico:'todos,CL,ES,PT,CO', config:'todos,CL,ES,PT,CO,RO,MX,PL,GT', resumen:'todos,CL,ES,PT,CO,RO,MX,PL,GT' };   /* 09-11: + Perú */   /* 28-10: México como Rumanía */
 function paisesDe(n){
   if(n.dataset.bot==='James') return 'CO';
   if(n.dataset.bot==='Carmen') return n.dataset.pt?'PT':'ES';   /* 20-10: "Carmen · España" en España, "Carmen · Portugal" en Portugal */

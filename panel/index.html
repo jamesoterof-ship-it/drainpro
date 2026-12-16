@@ -660,6 +660,11 @@ body:not([data-pais="CL"]) :is(#badgeCancelar,#badgeNovedades,#badgeListanegra,#
         <svg class="ico" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10"/><path d="M12 6v6l4 2"/></svg>
         Costo de la IA
       </div>
+      <!-- 16-12 James "ahora la pestaña de efectividad… por producto": entregas y devoluciones reales de Dropi por producto -->
+      <div class="nav-i" data-view="efectividad">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>
+        Efectividad de entrega
+      </div>
     </nav>
 
     <div class="grouplabel">
@@ -1316,6 +1321,35 @@ body:not([data-pais="CL"]) :is(#badgeCancelar,#badgeNovedades,#badgeListanegra,#
       </div>
     </div>
 
+    <!-- 16-12 James "ahora la pestaña de efectividad… por producto": entregas y devoluciones reales de Dropi por producto y país. Lo sirve n8n (GET /efectividad-entrega). Solo lee. -->
+    <div class="content view" id="view-efectividad">
+      <div class="panel" style="margin-bottom:16px">
+        <div class="tbl-head">
+          <h2>&#128230; Efectividad de entrega por producto</h2>
+          <div id="efSeg" style="margin-left:auto;display:flex;gap:6px">
+            <button type="button" data-d="30" onclick="efDias(30)" style="font-size:12.5px;padding:8px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);color:var(--ink-2);cursor:pointer">30 d&iacute;as</button>
+            <button type="button" data-d="60" onclick="efDias(60)" style="font-size:12.5px;padding:8px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);color:var(--ink-2);cursor:pointer">60 d&iacute;as</button>
+            <button type="button" data-d="90" onclick="efDias(90)" style="font-size:12.5px;padding:8px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);color:var(--ink-2);cursor:pointer">90 d&iacute;as</button>
+            <button type="button" data-d="365" onclick="efDias(365)" style="font-size:12.5px;padding:8px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);color:var(--ink-2);cursor:pointer">1 a&ntilde;o</button>
+            <button type="button" onclick="cargarEfectividad()" style="font-size:12.5px;padding:8px 14px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);color:var(--ink-2);cursor:pointer">Actualizar</button>
+          </div>
+        </div>
+        <div id="efMarca" style="font-size:12px;color:#8a93a0;padding:0 16px 8px"></div>
+        <div class="tbl-wrap">
+          <table style="min-width:1120px"><thead><tr><th>Producto</th><th>Pa&iacute;s</th><th>Pedidos</th><th>Entregados</th><th>Devueltos</th><th>Cancelados</th><th>En camino</th><th>% entrega</th><th>% devoluci&oacute;n</th><th>Causales de devoluci&oacute;n (Dropi)</th></tr></thead>
+          <tbody id="efTabla"><tr><td colspan="10" class="vacio">Cargando&hellip;</td></tr></tbody></table>
+        </div>
+        <div style="font-size:12px;color:#8a93a0;padding:8px 16px 12px">Fuente: pedidos reales de Dropi (Chile, M&eacute;xico, Guatemala) y Dropi PRO (Espa&ntilde;a, Portugal, Ruman&iacute;a, Polonia), por fecha de creaci&oacute;n del pedido. Entregado = estado final ENTREGADO; devuelto = devoluci&oacute;n, rehusado o rechazado; cancelado aparte; todo lo dem&aacute;s va "en camino" y no entra en los porcentajes. Las causales son el motivo de devoluci&oacute;n que la transportadora deja en Dropi (Dropi PRO no lo trae). Rojo = 30 % o m&aacute;s de devoluci&oacute;n &middot; &aacute;mbar = 20 a 30 % &middot; "pocos" = menos de 10 pedidos cerrados, todav&iacute;a no dice nada.</div>
+      </div>
+      <div class="panel">
+        <div class="tbl-head"><h2>&#127758; Por pa&iacute;s</h2></div>
+        <div class="tbl-wrap">
+          <table style="min-width:680px"><thead><tr><th>Pa&iacute;s</th><th>Pedidos</th><th>Entregados</th><th>Devueltos</th><th>Cancelados</th><th>En camino</th><th>% entrega</th><th>% devoluci&oacute;n</th></tr></thead>
+          <tbody id="efPaises"><tr><td colspan="8" class="vacio">Cargando&hellip;</td></tr></tbody></table>
+        </div>
+      </div>
+    </div>
+
     <div class="content view" id="view-calc">
       <div class="panel" style="margin-bottom:16px">
         <div class="tbl-head"><h2>Calculadora de combos</h2><span style="font-size:12px;color:#8a93a0">en CLP · flete, Meta y devolución son el PROMEDIO fijo de tu histórico (editables) · al elegir producto solo cambia el costo · flete+Meta se cargan con la devolución</span></div>
@@ -1724,7 +1758,7 @@ body:not([data-pais="CL"]) :is(#badgeCancelar,#badgeNovedades,#badgeListanegra,#
      apagado. Para devolverlo: recuperar este bloque del commit anterior y activar el flujo. -->
 
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
-<script src="app.js?v=395"></script>
+<script src="app.js?v=396"></script>
 <script src="ganancia.js?v=135"></script>
 </body>
 </html>
