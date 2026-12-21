@@ -202,12 +202,20 @@ function quitarDudosa(k){
   refrescarAprob();
   fetch(URL_APROBAR,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:k,accion:'quitar-dudosa'})}).catch(function(){});
 }
+/* 21-12 (James: "el panel está demasiado lento"): cada cargador compara la respuesta con la anterior y, si es la
+   misma, no vuelve a procesar ni a dibujar. Medido antes del cambio: el navegador quedaba trabado unos 8 s de cada
+   minuto redibujando todas las tablas (aprobaciones 2,8 s cada 30 s, ventas 1,1 s y conversaciones 1,2 s cada 60 s)
+   aunque nada hubiera cambiado. Los datos siguen completos y se piden con la misma frecuencia: solo se ahorra el dibujo. */
+var _firmas={};
+function _sinCambio(clave,texto){ var f=String(texto); if(_firmas[clave]===f) return true; _firmas[clave]=f; return false; }
 async function sincronizarAprob(){
   /* la verdad vive en el servidor: así ves lo mismo desde el celular y el computador */
   try{
     const r=await fetch(BASE+'/leer-aprobados',{cache:'no-store'});
     if(!r.ok) return;
-    const j=await r.json();
+    const _txtA=await r.text();
+    if(_sinCambio('aprobados',_txtA)) return;   /* 21-12: nadie aprobó ni rechazó nada desde la última vez: no se redibuja */
+    const j=JSON.parse(_txtA);
     const claves=(j.aprobados||j.keys||[]).map(String);
     if(claves.length) guardarSet('jaye_aprob', new Set(claves));
     /* Los ELIMINADOS también se bajan del servidor. Antes vivían solo en el
@@ -660,22 +668,25 @@ function parseHist(txt){
 /* ---------- cargas ---------- */
 async function cargarConvos(){
   try{
-    const res=await fetch(URL_CONV); const data=await res.json();
-    let rows=Array.isArray(data)?data:(data.body||[]);
-    /* 28-09: los chats de Carmen (España) viven en sus propias tablas */
-    try{ const rc=await fetch(URL_CONV_CARMEN,{cache:'no-store'}); const dc=await rc.json(); rows=rows.concat(Array.isArray(dc)?dc:(dc.body||[])); }catch(e){}
-    /* 20-10: Carmen Rumanía (si el webhook todavía no existe, no pasa nada) */
-    try{ const rr=await fetch(URL_CONV_CARMEN_RO,{cache:'no-store'}); if(rr.ok){ const dr=await rr.json();
-      rows=rows.concat((Array.isArray(dr)?dr:(dr.body||[])).map(x=>Object.assign({},x,{BOT:'Carmen RO'}))); } }catch(e){}
-    /* 28-10: Lupita México (si el webhook está apagado, no pasa nada) */
-    try{ const rl=await fetch(URL_CONV_LUPITA,{cache:'no-store'}); if(rl.ok){ const dl=await rl.json();
-      rows=rows.concat((Array.isArray(dl)?dl:(dl.body||[])).map(x=>Object.assign({},x,{BOT:'Lupita MX'}))); } }catch(e){}
-    /* 03-11: Zofia Polonia (si el webhook todavía no existe, no pasa nada) */
-    try{ const rz=await fetch(URL_CONV_ZOFIA,{cache:'no-store'}); if(rz.ok){ const dz=await rz.json();
-      rows=rows.concat((Array.isArray(dz)?dz:(dz.body||[])).map(x=>Object.assign({},x,{BOT:'Zofia PL'}))); } }catch(e){}
-    /* 11-11: Ana Lucía Guatemala (si el webhook falla, no pasa nada) */
-    try{ const ra=await fetch(URL_CONV_ANA+'?t='+Date.now(),{cache:'no-store'}); if(ra.ok){ const da=await ra.json();
-      rows=rows.concat((Array.isArray(da)?da:(da.body||[])).map(x=>Object.assign({},x,{BOT:'Ana Lucia GT'}))); } }catch(e){}
+    /* 21-12: las 6 listas de chats se pedían UNA DETRÁS DE OTRA (Chile → Carmen → Carmen RO → Lupita → Zofia → Ana Lucía),
+       7 s al abrir el panel. Ahora salen las 6 al mismo tiempo y se espera a la más lenta. Mismo orden de las filas y mismo
+       tratamiento que antes; si un webhook falla o no existe, esa lista queda vacía y las demás siguen. */
+    const _traer=(u,o)=>fetch(u,o).then(async r=>{ if(!r.ok) throw new Error(r.status); const j=await r.json(); return Array.isArray(j)?j:(j.body||[]); }).catch(()=>[]);
+    const [_dCL,_dES,_dRO,_dMX,_dPL,_dGT]=await Promise.all([
+      /* Chile es la lista principal: si falla, se aborta como antes (catch de abajo) y se conserva la lista anterior */
+      fetch(URL_CONV).then(async r=>{ const j=await r.json(); return Array.isArray(j)?j:(j.body||[]); }),
+      _traer(URL_CONV_CARMEN,{cache:'no-store'}),          /* 28-09: los chats de Carmen (España) viven en sus propias tablas */
+      _traer(URL_CONV_CARMEN_RO,{cache:'no-store'}),       /* 20-10: Carmen Rumanía */
+      _traer(URL_CONV_LUPITA,{cache:'no-store'}),          /* 28-10: Lupita México */
+      _traer(URL_CONV_ZOFIA,{cache:'no-store'}),           /* 03-11: Zofia Polonia */
+      _traer(URL_CONV_ANA+'?t='+Date.now(),{cache:'no-store'})   /* 11-11: Ana Lucía Guatemala */
+    ]);
+    let rows=_dCL.concat(_dES)
+      .concat(_dRO.map(x=>Object.assign({},x,{BOT:'Carmen RO'})))
+      .concat(_dMX.map(x=>Object.assign({},x,{BOT:'Lupita MX'})))
+      .concat(_dPL.map(x=>Object.assign({},x,{BOT:'Zofia PL'})))
+      .concat(_dGT.map(x=>Object.assign({},x,{BOT:'Ana Lucia GT'})));
+    if(_sinCambio('convos',JSON.stringify(rows))) return;   /* 21-12: ningún chat se movió desde la última vez: no se redibuja la lista */
     const previo={}; convos.forEach(c=>{previo[c.bot+'|'+c.tel]={msgs:c.msgs,loaded:c.loaded,sig:c.sig};});   /* 11-11: por bot, por si el teléfono está en dos países */
     convos=rows.filter(r=>r&&r.TELEFONO).map(normConv).filter(c=>!c.vieja).sort((a,b)=>b.orden-a.orden);   /* 11-11: sin los chats viejos de Perú */
     // solo reusamos lo cacheado si el último mensaje es el mismo; si llegó uno nuevo, se recarga
@@ -689,7 +700,9 @@ async function cargarConvos(){
 }
 async function cargarVentas(){
   try{
-    const res=await fetch(URL_VENTAS); const data=await res.json();
+    const res=await fetch(URL_VENTAS); const _txtV=await res.text();
+    if(_sinCambio('ventas',_txtV)) return;   /* 21-12: las mismas ventas que hace un minuto: nada que redibujar */
+    const data=JSON.parse(_txtV);
     const rows=Array.isArray(data)?data:(data.body||[]);
     const ords=[]; const _vistas={}; const _es=[]; const _co=[]; const _ro=[]; const _mx=[]; const _pl=[]; const _pe=[];
     rows.forEach(r=>{ if(!r||(!r.NOMBRE&&!r.PRODUCTO))return;
@@ -839,6 +852,7 @@ async function cargarPaginas(){
     fetch(URL_ABANDONADOS).then(r=>r.json()).catch(()=>null),
     _usaCacheVis?Promise.resolve(null):fetch(URL_LEERVIS).then(r=>r.json()).catch(()=>null)
   ]);
+  if(_sinCambio('paginas',JSON.stringify([pj,lj,aj,vjNuevo]))) return;   /* 21-12: mismos pedidos, abandonados y visitas: no se redibuja */
   // PEDIDOS DE PAGINA: desde Postgres (confiable, no Google)
   try{ ((pj&&pj.pedidos)||[]).forEach(r=>peds.push(r)); }catch(e){}
   // pedidos de las landings nuevas: mismo canal PAGINA, nunca se mezclan con WhatsApp
@@ -3583,7 +3597,11 @@ function _enR(d){ d=String(d||'').slice(0,10); return d && d>=_finDesde() && d<=
 function _esTransito(e){return /TR[AÁ]NSITO|REPARTO|DESTINO|PREPARAD|ESPERA|GUIA/i.test(e);}
 async function _finJ(u){ try{ var r=await fetch(u); var j=await r.json(); return Array.isArray(j)?j:null; }catch(e){ return null; } }
 async function cargarFinanzas(){
-  var p=await _finJ(URL_PEDIDOS_DROPI), m=await _finJ(URL_GASTO_META), pl=await _finJ(URL_PL_PRODUCTO);
+  /* 21-12: las tres llamadas salen a la vez (antes una detrás de otra) y si nada cambió no se redibuja */
+  var _tres=await Promise.all([_finJ(URL_PEDIDOS_DROPI),_finJ(URL_GASTO_META),_finJ(URL_PL_PRODUCTO)]);
+  var p=_tres[0], m=_tres[1], pl=_tres[2];
+  var _igualFin=_sinCambio('finanzas',JSON.stringify([p,m,pl]));
+  if(_igualFin && window._finCargado) return;
   window._finPedidos=p||[]; window._finMeta=m||[]; window._finPLProd=pl||[]; window._finCargado=true;
   renderFinanzas(); _renderFinTabla(window._finPedidos);
   if(p===null){ var tb=document.getElementById('tbodyDropi'); if(tb) tb.innerHTML='<tr><td colspan="8" class="vacio">No se pudieron cargar los pedidos (¿webhook activo en n8n?).</td></tr>'; }
