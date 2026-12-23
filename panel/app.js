@@ -2486,6 +2486,9 @@ function renderAprobar(){
   var pvCL=document.getElementById('pnVerdeCL'); if(pvCL) pvCL.textContent=nVerde||'';
   window._nPendCL=nPend; var pcl=document.getElementById('pendCL'); if(pcl) pcl.textContent=nPend; /* 21-10: el aviso de Chile en Resumen */
   agRiesgoCalc(items.filter(x=>x.st!=='esperaconf'));   /* 16-12: lo que espera confirmación no cuenta como pendiente de riesgo */
+  /* 23-12 (James: "demasiado lento"): contadores y riesgo ya calculados; la TABLA de Chile solo se dibuja si la vista "Aprobación"
+     está en pantalla (al entrar a la vista, mostrarVista la dibuja). */
+  if(typeof vistaAprobarVisible==='function'&&!vistaAprobarVisible()) return;
   /* LO MAS NUEVO ARRIBA, lo mas viejo abajo. Sin excepciones y sin separar por
      estado: la lista se lee como llegan las ventas.
      Antes los pendientes subian y entre ellos mandaba la antiguedad, para que una
@@ -3252,6 +3255,7 @@ function mostrarVista(v){
   const t=TITULOS[v]||TITULOS.resumen;
   document.getElementById('vtitle').textContent=t[0];
   document.getElementById('vsub').textContent=t[1];
+  if(v==='aprobar'){ if(typeof renderAprobar==='function') renderAprobar(); if(typeof renderAprobarPais==='function') renderAprobarPais(); }   /* 23-12: la tabla se dibuja al entrar (fuera de la vista ya no se dibuja) */
   if(v==='direcciones') cargarDirecciones();
   if(v==='cancelar') cargarCancelar();
   if(v==='novedades') novTab(_novTab);
@@ -3895,7 +3899,12 @@ setInterval(function(){ if(document.hidden) return; cargarFinanzas(); }, 120000)
      2. Al volver a la pestaña, solo se recarga si la última carga terminó hace más de 15 s. */
 function _cargaUnica(fn){ var enCurso=null; return function(){ if(enCurso) return enCurso; enCurso=Promise.resolve().then(fn).catch(function(){}).then(function(){ enCurso=null; window._ultimaCarga=Date.now(); }); return enCurso; }; }
 cargarConvos=_cargaUnica(cargarConvos); cargarVentas=_cargaUnica(cargarVentas); cargarPaginas=_cargaUnica(cargarPaginas); cargarHuellas=_cargaUnica(cargarHuellas);
-cargarConvos(); cargarVentas(); cargarPaginas(); cargarHuellas(); sincronizarAprob();
+/* 23-12 (James: "ese panel sigue demasiado lento"): ARRANQUE ESCALONADO. Medido: al abrir salían 25 llamadas de golpe y n8n las
+   atendía en fila (cada una 1,4-3,7 s; solas tardan 0,3-1 s). Ahora primero ventas, páginas, huellas y cajas; 2 s después los chats
+   de los 5 bots (cargarConvos) y las 6 confirmaciones por país (las dispara renderAprobarPais cuando _arranqueListo es true). */
+window._arranqueListo=false;
+cargarVentas(); cargarPaginas(); cargarHuellas(); sincronizarAprob();
+setTimeout(function(){ window._arranqueListo=true; cargarConvos(); if(typeof renderAprobarPais==='function') renderAprobarPais(); },2000);
 /* 22-09: de 15 s a 60 s. Cada vuelta llama a 5 flujos de n8n y n8n guarda cada
    respuesta completa (Control Ventas WA sola pesa 629 KB por llamada, ~1 GB al dia).
    Eso era el grueso del gasto de Railway. Aprobado por James el 22-09. */
@@ -5701,7 +5710,16 @@ window.diasGananciaPais=function(P,cb){
   /* 22-10: se pedía UNA vez al abrir el panel y nunca más: con el panel abierto desde la mañana, las entregas de
      la tarde no aparecían (James: "no estoy viendo nada"). Ahora se vuelve a pedir si la copia tiene más de 2 min. */
   if(CAJA_ES && Date.now()-(CAJA_ES._pedido||0)<120000) armar();
-  else fetch(BASE+'/caja-espana',{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){ CAJA_ES=j; CAJA_ES._pedido=Date.now(); armar(); }).catch(function(){ if(CAJA_ES) armar(); else cb([]); });
+  else {
+    /* 23-12: con las cajas en paralelo, España y Portugal piden /caja-espana en el mismo instante: la segunda se cuelga de la
+       petición que ya va en vuelo en vez de disparar otra igual. */
+    if(!window._cajaESenVuelo){
+      window._cajaESenVuelo=fetch(BASE+'/caja-espana',{cache:'no-store'}).then(function(r){return r.json();})
+        .then(function(j){ if(j&&typeof j==='object'){ CAJA_ES=j; CAJA_ES._pedido=Date.now(); } }).catch(function(){})
+        .then(function(){ window._cajaESenVuelo=null; });
+    }
+    window._cajaESenVuelo.then(function(){ if(CAJA_ES) armar(); else cb([]); });
+  }
 };
 document.querySelectorAll('.nav-i[data-view="ganancia"]').forEach(function(n){ n.addEventListener('click',function(){ setTimeout(renderGananciaPais,80); }); });
 
@@ -6382,14 +6400,24 @@ function faltaEU(o){ return !nombreSirve(o.cli)?'nom':(!dirSirve(o.dir)?true:fal
 function esperaES(o){ return /PAGADO paypal /.test(o.nota||'')?0:o.creadoMs; }
 /* id para "⚡ Soltar ya" en España/Portugal: inspector VERDE + cliente confirmó + sin falta de nombre/dirección */
 function soltarIdES(o){ return (String(o.nivel||'').toUpperCase()==='VERDE'&&confirmadoES(o)&&!faltaEU(o))?String(o.id):''; }
-function renderAprobarPais(){
+/* 23-12 (James: "ese panel sigue demasiado lento"): medido en el PC, al abrir el panel esta función corría 9 VECES seguidas (cada
+   carga que terminaba la volvía a llamar: ventas, huellas, las 6 confirmaciones…) = 3,4 s de pantalla trabada de los 4,8 s totales,
+   y eso con la vista "Aprobación" sin estar en pantalla (en el celular, 3 a 5 veces más lento). Dos arreglos:
+     1. Varias llamadas seguidas se JUNTAN en una sola, 80 ms después de la primera (renderAprobarPais programa; _renderAprobarPaisYa dibuja).
+     2. Las BOLITAS del menú de países se calculan siempre (se ven desde cualquier vista), pero la TABLA solo se dibuja si la vista
+        "Aprobación" está en pantalla; al entrar a la vista se dibuja ahí mismo (mostrarVista). */
+var _rapTimer=null;
+function renderAprobarPais(){ if(_rapTimer) return; _rapTimer=setTimeout(function(){ _rapTimer=null; _renderAprobarPaisYa(); },80); }
+function vistaAprobarVisible(){ var v=document.getElementById('view-aprobar'); return !!(v&&v.classList.contains('act')); }
+function _renderAprobarPaisYa(){
   var ch=document.getElementById('aprobChile'), ot=document.getElementById('aprobOtro'); if(!ch||!ot) return;
   document.querySelectorAll('#paisAprob .minitab').forEach(function(b){ b.classList.toggle('act',b.dataset.p===fPaisAprob); });
   /* PAGO PENDIENTE (anticipado sin comprobante todavía) no cuenta ni se puede aprobar */
-  cargarConfES();
   /* 12-11 James: las bolitas de México, Rumanía, Polonia, Guatemala y Colombia se quedaban en blanco desde el Resumen porque sus
      confirmaciones solo se consultaban al abrir la pestaña del país. Ahora se consultan desde cualquier vista, como España (cada 10 s). */
-  cargarConfRO(); cargarConfMX(); cargarConfPL(); cargarConfPE(); cargarLlamCO();
+  /* 23-12: arranque escalonado: las 6 confirmaciones esperan a que _arranqueListo sea true (2 s después de abrir), para que las
+     ventas, las páginas y las cajas lleguen primero. Después se piden como siempre. */
+  if(window._arranqueListo!==false){ cargarConfES(); cargarConfRO(); cargarConfMX(); cargarConfPL(); cargarConfPE(); cargarLlamCO(); }
   /* 15-10 James: "si ya la pasé a Dudosa no debe contar como por aprobar, como en Chile": el número cuenta lo mismo que la pestaña Pendientes */
   var _dudC=dudSet();
   /* 20-10: cada país europeo con su contador (España y Portugal ya no se suman) */
@@ -6447,6 +6475,8 @@ function renderAprobarPais(){
   var verdesCO=pendCO.filter(function(o){ var falta=!nombreSirve(o.cli)?'nom':(!dirSirve(o.dir)?true:false); return sePuedeActuar('co:'+o.id,falta,'',(o.chat||llamadaOkCO(o.id))?0:o.creadoMs,o.chat?'':soltarIdCO({id:o.id},o)); }).length;
   var pnCO=document.getElementById('pnNumCO'); if(pnCO) pnCO.textContent=(pendCO.length-verdesCO)||'';
   var pvCO=document.getElementById('pnVerdeCO'); if(pvCO) pvCO.textContent=verdesCO||'';
+  /* 23-12: hasta aquí las bolitas (siempre). La tabla de abajo solo si la vista "Aprobación" está en pantalla. */
+  if(!vistaAprobarVisible()) return;
   if(fPaisAprob==='CL'){ ch.hidden=false; ot.hidden=true; return; }
   ch.hidden=true; ot.hidden=false;
   /* 20-10: Rumanía tiene SU rama; nunca cae en la de España */
@@ -6581,18 +6611,21 @@ function renderCierre(){
   if(_cajasCierre) pintarCierre(_cajasCierre);            /* con lo que ya hay, sin parpadeo; abajo se refresca */
   else box.innerHTML='<div class="rp-aviso">Armando el cierre por país (entregas, devoluciones y Meta de cada caja)…</div>';
   var seq=++_cierreSeq, C={};
-  cajaChile(function(cl){ C.CL=cl;
-    diasGananciaPais('ES',function(es){ C.ES=es;
-      diasGananciaPais('PT',function(pt){ C.PT=pt;
-        diasGananciaPais('RO',function(ro){ C.RO=ro;
-          /* 28-10: México como Rumanía (si /caja-mexico no existe todavía, llega vacía) */
-          diasGananciaPais('MX',function(mx){ C.MX=mx;
-            /* 03-11: Polonia (si /caja-polonia no existe todavía, llega vacía) */
-            diasGananciaPais('PL',function(pl){ C.PL=pl;
-              /* 09-11: Perú (si /caja-peru no existe todavía, llega vacía) */
-              diasGananciaPais('GT',function(pe){ C.GT=pe;
-                /* 16-11: Colombia con su caja (/caja-colombia); si no responde, llega vacía */
-                diasGananciaPais('CO',function(co){ C.CO=co; _cajasCierre=C; if(seq===_cierreSeq) pintarCierre(C); }); }); }); }); }); }); }); });
+  /* 23-12 (James: "ese panel sigue demasiado lento"): las 7 cajas se pedían EN FILA (Chile → España → Portugal → Rumanía → México →
+     Polonia → Guatemala → Colombia) y la ganancia aparecía a los 9,4 s. Ahora se piden TODAS AL MISMO TIEMPO y se pinta cuando llega
+     la última (~2,5 s). Mismos datos, misma suma, mismo pintarCierre. España y Portugal comparten /caja-espana (diasGananciaPais
+     cuelga la segunda de la primera para no pedirla dos veces). */
+  var pide=function(k,fn){ return new Promise(function(res){ try{ fn(function(v){ C[k]=v; res(); }); }catch(e){ C[k]=null; res(); } }); };
+  Promise.all([
+    pide('CL',cajaChile),
+    pide('ES',function(cb){ diasGananciaPais('ES',cb); }),
+    pide('PT',function(cb){ diasGananciaPais('PT',cb); }),
+    pide('RO',function(cb){ diasGananciaPais('RO',cb); }),
+    pide('MX',function(cb){ diasGananciaPais('MX',cb); }),   /* 28-10: México como Rumanía (si /caja-mexico no existe, llega vacía) */
+    pide('PL',function(cb){ diasGananciaPais('PL',cb); }),   /* 03-11: Polonia */
+    pide('GT',function(cb){ diasGananciaPais('GT',cb); }),   /* 09-11: Guatemala (antes Perú) */
+    pide('CO',function(cb){ diasGananciaPais('CO',cb); })    /* 16-11: Colombia con su caja */
+  ]).then(function(){ _cajasCierre=C; if(seq===_cierreSeq) pintarCierre(C); });
 }
 function pintarCierre(C){
   var box=document.getElementById('cierrePais'); if(!box||fPais!=='todos'||!TASAS) return;
