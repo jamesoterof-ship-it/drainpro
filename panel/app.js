@@ -5233,7 +5233,10 @@ function cargarTasas(){
     /* 27-11: el caché vale 2 h (antes todo el día): la tasa oficial se renueva cada 2 h en n8n */
     /* 29-11: si lo guardado es la tasa de RESPALDO (open.er-api), no se reutiliza: se vuelve a pedir la oficial. El 29-11 el respaldo quedó
        cacheado 2 h a las 19:00 y el panel siguió valorando todo un 2 % arriba aunque la oficial ya estaba disponible. */
-    if(c&&c.dia===new Date().toDateString()&&c.clp&&c.eur&&('ron' in c)&&('mxn' in c)&&('pln' in c)&&('gtq' in c)&&c._t&&Date.now()-c._t<2*60*60*1000&&!/respaldo/i.test(c.fuente||'')){ TASAS=c; return; } }catch(e){}   /* 11-11: el caché sin quetzal se vuelve a pedir */   /* 28-10: el caché viejo sin peso mexicano se vuelve a pedir */
+    /* 22-12 (James: "que sea el valor real en todos lados"): el celular marcaba 15,0 M y el computador 13,9 M con las mismas ventas porque
+       cada aparato guardaba la tasa 2 h y uno ya tenía la nueva. Ahora /tasas-hoy devuelve el PROMEDIO de hoy (día de Bogotá) y los 2 días
+       anteriores, y el caché del aparato vale 10 min: todos los aparatos ven la misma tasa y no salta a las 19:00. */
+    if(c&&c.dia===new Date().toDateString()&&c.clp&&c.eur&&('ron' in c)&&('mxn' in c)&&('pln' in c)&&('gtq' in c)&&c._t&&Date.now()-c._t<10*60*1000&&/promedio/i.test(c.fuente||'')&&!/respaldo/i.test(c.fuente||'')){ TASAS=c; return; } }catch(e){}   /* 11-11: el caché sin quetzal se vuelve a pedir */   /* 28-10: el caché viejo sin peso mexicano se vuelve a pedir */
   /* 27-11 (James, "sí"): PRIMERO la tasa OFICIAL que guarda n8n cada 2 h en fin_tasa_dia (/tasas-hoy): TRM del Banco de la República ×
      dólar observado del Banco Central de Chile × BCE (euro, peso mexicano, esloti, leu). open.er-api se actualizaba una vez al día y el 27-11
      quedó 2 % arriba cuando el peso se fortaleció. Si /tasas-hoy no responde o trae otro día, se cae a open.er-api como antes. */
