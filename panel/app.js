@@ -176,17 +176,25 @@ window.addEventListener('scroll',cerrarHuella,true);
 function pnameId(p){ p=(p||'').toLowerCase(); if(p.includes('extract'))return 0; if(p.includes('shilajit'))return 113699; if(p.includes('tornado')||p.includes('drainpro'))return 69746; if(p.includes('nad'))return 120370; return 0; }
 function keyPag(o){ return 'pag:'+o.pagina+':'+o.fila; }
 function keyWa(o){ return 'wa:'+String(o.tel||'').slice(-8)+'|'+pnameId(o.prod)+'|'+String(o.fecha||'').split(',')[0]; }
-function aprobSet(){ try{ return new Set(JSON.parse(localStorage.getItem('jaye_aprob')||'[]')); }catch(e){ return new Set(); } }
-function rechazSet(){ try{ return new Set(JSON.parse(localStorage.getItem('jaye_rechaz')||'[]')); }catch(e){ return new Set(); } }
-function guardarSet(n,s){ try{ localStorage.setItem(n, JSON.stringify([...s])); }catch(e){} }
-function esAprobado(k){ return aprobSet().has(k); }
-function esRechazado(k){ return rechazSet().has(k); }
+/* 23-12 (James: "ese panel sigue demasiado lento"): aprobSet/rechazSet/dudSet/noDudSet LEÍAN y descifraban el JSON de localStorage
+   en CADA llamada, y esAprobado/esRechazado se llaman dos veces por venta, en cada país, cada vez que se calculan las bolitas o las
+   tablas: miles de lecturas por redibujo (380 ms cada vuelta en el PC, varias veces más en el celular). Ahora cada lista tiene una
+   copia en memoria: guardarSet la renueva al escribir y, si OTRA pestaña del panel cambia la lista (evento storage), se tira la copia.
+   Las funciones *Set() devuelven una copia nueva (quien la pide la modifica y luego llama a guardarSet), igual que antes. */
+var _setsCache={};
+function _leerSet(n){ var c=_setsCache[n]; if(c) return c; try{ c=new Set(JSON.parse(localStorage.getItem(n)||'[]')); }catch(e){ c=new Set(); } _setsCache[n]=c; return c; }
+window.addEventListener('storage',function(e){ if(!e||e.key===null) _setsCache={}; else delete _setsCache[e.key]; });
+function aprobSet(){ return new Set(_leerSet('jaye_aprob')); }
+function rechazSet(){ return new Set(_leerSet('jaye_rechaz')); }
+function guardarSet(n,s){ _setsCache[n]=new Set(s); try{ localStorage.setItem(n, JSON.stringify([...s])); }catch(e){} }
+function esAprobado(k){ return _leerSet('jaye_aprob').has(k); }
+function esRechazado(k){ return _leerSet('jaye_rechaz').has(k); }
 /* DUDOSAS a mano (James 16-09): "que yo mismo las pueda pasar". jaye_dud = las que
    el mando a Dudosas; jaye_nodud = las que el devolvio a Pendientes aunque el revisor
    las tenga en rojo. La verdad vive en el servidor (pedidos_dudosos) y se baja con
    los aprobados, para que se vea igual en el celular y en el computador. */
-function dudSet(){ try{ return new Set(JSON.parse(localStorage.getItem('jaye_dud')||'[]')); }catch(e){ return new Set(); } }
-function noDudSet(){ try{ return new Set(JSON.parse(localStorage.getItem('jaye_nodud')||'[]')); }catch(e){ return new Set(); } }
+function dudSet(){ return new Set(_leerSet('jaye_dud')); }       /* 23-12: copia en memoria, ver _leerSet */
+function noDudSet(){ return new Set(_leerSet('jaye_nodud')); }
 function marcarDudosa(k){
   var d=dudSet(); d.add(k); guardarSet('jaye_dud',d);
   var n=noDudSet(); if(n.delete(k)) guardarSet('jaye_nodud',n);
